@@ -267,6 +267,7 @@ document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
+        waveMode = false;
         triggerPageTransition();
         if (btn.dataset.tab === 'for-you') {
             loadForYouRecommendations();
@@ -278,6 +279,10 @@ document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
         }
         if (btn.dataset.tab === 'recent') {
             renderRecentTab();
+            return;
+        }
+        if (btn.dataset.tab === 'wave') {
+            loadMyWave();
             return;
         }
         const q = btn.dataset.query;
@@ -362,23 +367,6 @@ function pluralTracks(n) {
     return n === 1 ? '1 track' : `${n} tracks`;
 }
 
-// Apple Music style 5-bar popularity, normalised against the current queue.
-function popularityLevel(track) {
-    const counts = (state.queue || []).map(t => t.playback_count || 0);
-    const max = Math.max(1, ...counts);
-    const ratio = Math.min(1, (track.playback_count || 0) / max);
-    return Math.max(1, Math.round(ratio * 5));
-}
-
-function popularityBars(track) {
-    const level = popularityLevel(track);
-    let bars = '';
-    for (let i = 1; i <= 5; i++) {
-        bars += `<span class="pop-bar${i <= level ? ' filled' : ''}"></span>`;
-    }
-    return `<span class="pop-bars" aria-label="Popularity ${level} of 5">${bars}</span>`;
-}
-
 function updateHeroBanner(title, artist, tracks, kickerText, customArt = null) {
     const first = tracks && tracks.length ? tracks[0] : null;
     // SoundCloud titles/albums can be waveform glyph runs or 200-char dumps; only
@@ -413,7 +401,7 @@ function updateHeroBanner(title, artist, tracks, kickerText, customArt = null) {
         : (artists.size === 1 ? [...artists][0] : 'Various artists');
     const year = (first && first.created_at ? String(first.created_at).slice(0, 4) : new Date().getFullYear());
 
-    if (heroKicker) heroKicker.textContent = albumName ? 'Album' : 'SoundCloud';
+    if (heroKicker) heroKicker.textContent = albumName ? 'Album' : (kickerText && kickerText !== headline ? kickerText : 'SoundCloud');
     heroTitle.textContent = headline;
     heroArtist.textContent = artistName;
     heroTrackCount.textContent = pluralTracks(tracks.length);
@@ -479,7 +467,6 @@ function createTrackRow(t, idx, queryHighlight = '') {
             </div>
         </div>
         <span class="row-album" title="${escapeHtml(t.album || t.artist)}">${albumHtml}</span>
-        ${popularityBars(t)}
         <span class="row-time">${t.duration_fmt || '0:00'}</span>
         <button class="row-more" aria-label="More options" title="More options">&#8942;</button>
     `;
@@ -1019,6 +1006,7 @@ function saveFavorites() {
     try {
         localStorage.setItem('anix_favorites', JSON.stringify(state.favorites || []));
     } catch {}
+    persistLibrary();
 }
 
 function toggleFavorite(track) {
@@ -1090,6 +1078,7 @@ function savePlaylists() {
     try {
         localStorage.setItem('anix_playlists', JSON.stringify(state.userPlaylists || []));
     } catch {}
+    persistLibrary();
 }
 
 function createPlaylist(name, artwork = '', description = '') {
@@ -1654,6 +1643,10 @@ window.addEventListener('keydown', (e) => {
 
 // --- Real Audio Spectrum & Track Waveform ---
 let audioCtx = null;
+let beatEnergy = 0;
+let avgBass = 0.15;
+let beatHold = 0;
+let waveMode = false;
 let analyserNode = null;
 let freqDataArray = null;
 const visualizerBarsCount = 24;
@@ -1680,10 +1673,38 @@ async function loadTrackWaveform(track) {
     trackWaveformCache.set(cacheKey, { bpm, samples: procedural, isReal: false });
 }
 
+let audioGraphReady = false;
+
 function setupWebAudio() {
     if (audio) {
         audio.muted = false;
         if (audio.volume < 0.1) audio.volume = 0.8;
+    }
+    if (audioGraphReady) {
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+        }
+        return;
+    }
+    try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+        const source = audioCtx.createMediaElementSource(audio);
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 1024;
+        analyserNode.smoothingTimeConstant = 0.72;
+        freqDataArray = new Uint8Array(analyserNode.frequencyBinCount);
+        source.connect(analyserNode);
+        analyserNode.connect(audioCtx.destination);
+        audioGraphReady = true;
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch (err) {
+        // If the graph cannot be built the element still plays by itself.
+        console.warn('Web Audio graph unavailable:', err);
+        audioCtx = null;
+        analyserNode = null;
+        audioGraphReady = false;
     }
 }
 
@@ -1743,13 +1764,28 @@ function drawVisualizer() {
     const nowPlayingModal = document.getElementById('now-playing-modal');
     if (nowPlayingModal && nowPlayingModal.classList.contains('open')) {
         if (state.isPlaying) {
-            const beatScale = 1.0 + bassEnergy * 0.25;
-            const blobOpacity = 0.48 + bassEnergy * 0.38;
+            let beat = 0;
+            if (hasRealAudioData) {
+                // Attack on low-end transients, smooth release: follows the kick, not a timer.
+                if (bassEnergy > avgBass * 1.22 && bassEnergy > 0.16 && beatHold <= 0) {
+                    beatEnergy = 1;
+                    beatHold = 8;
+                } else {
+                    beatEnergy *= 0.90;
+                }
+                beatHold = Math.max(0, beatHold - 1);
+                avgBass = avgBass * 0.9 + bassEnergy * 0.1;
+                beat = beatEnergy;
+            } else {
+                beat = Math.pow(Math.sin(beatFraction * Math.PI), 2);
+            }
+            const beatScale = 1 + beat * 0.05;
+            const blobOpacity = 0.12 + beat * 0.07;
             document.documentElement.style.setProperty('--ambient-beat-scale', beatScale.toFixed(3));
-            document.documentElement.style.setProperty('--ambient-blob-opacity', blobOpacity.toFixed(2));
+            document.documentElement.style.setProperty('--ambient-blob-opacity', blobOpacity.toFixed(3));
         } else {
             document.documentElement.style.setProperty('--ambient-beat-scale', '1');
-            document.documentElement.style.setProperty('--ambient-blob-opacity', '0.35');
+            document.documentElement.style.setProperty('--ambient-blob-opacity', '0.12');
         }
     }
 
@@ -1833,68 +1869,69 @@ const btnExpandNowPlaying = document.getElementById('btn-expand-now-playing');
 
 // Dynamic artwork color extraction for matte ambient orbs
 function extractArtworkColors(artworkUrl) {
+    const neutral = ['#3b3b45', '#2f3038', '#44434f'];
     if (!artworkUrl || artworkUrl.startsWith('data:image/svg')) {
-        setAmbientColors('#6366f1', '#a855f7', '#ec4899');
+        setAmbientColors(neutral[0], neutral[1], neutral[2]);
         return;
     }
     const img = new Image();
     img.crossOrigin = 'anonymous';
     let src = artworkUrl;
-    if (src.startsWith('http://127.0.0.1:48291/image')) {
-        // already proxied
-    } else if (src.startsWith('http://') || src.startsWith('https://')) {
-        src = `http://127.0.0.1:48291/image?url=${encodeURIComponent(artworkUrl)}`;
+    if (!src.startsWith('http://127.0.0.1:48291/image') && (src.startsWith('http://') || src.startsWith('https://'))) {
+        src = 'http://127.0.0.1:48291/image?url=' + encodeURIComponent(artworkUrl);
     }
-    img.src = src;
     img.onload = () => {
         try {
-            const sampleCanvas = document.createElement('canvas');
-            sampleCanvas.width = 24;
-            sampleCanvas.height = 24;
-            const sCtx = sampleCanvas.getContext('2d');
-            sCtx.drawImage(img, 0, 0, 24, 24);
-            const imgData = sCtx.getImageData(0, 0, 24, 24).data;
+            const sample = document.createElement('canvas');
+            sample.width = 16;
+            sample.height = 16;
+            const sCtx = sample.getContext('2d');
+            sCtx.drawImage(img, 0, 0, 16, 16);
+            const data = sCtx.getImageData(0, 0, 16, 16).data;
 
-            const colors = [];
-            for (let i = 0; i < imgData.length; i += 16) {
-                const r = imgData[i];
-                const g = imgData[i + 1];
-                const b = imgData[i + 2];
-                const a = imgData[i + 3];
-                if (a < 128) continue;
-                const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-                const max = Math.max(r, g, b);
-                const min = Math.min(r, g, b);
-                const saturation = max === 0 ? 0 : (max - min) / max;
-
-                if (brightness > 20 && brightness < 245 && saturation > 0.12) {
-                    colors.push({ r, g, b, sat: saturation, bri: brightness });
+            // Average by hue bucket so the aura follows the sleeve instead of the
+            // single most saturated pixel (which produced random neon colours).
+            const buckets = new Map();
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                if (a < 160) continue;
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                const sat = max === 0 ? 0 : (max - min) / max;
+                const lum = (r * 299 + g * 587 + b * 114) / 1000;
+                if (lum < 24 || lum > 236 || sat < 0.1) continue;
+                let hue = 0;
+                if (max !== min) {
+                    if (max === r) hue = ((g - b) / (max - min) + 6) % 6;
+                    else if (max === g) hue = (b - r) / (max - min) + 2;
+                    else hue = (r - g) / (max - min) + 4;
                 }
+                const key = Math.round(hue);
+                const cur = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+                cur.r += r; cur.g += g; cur.b += b; cur.n += 1;
+                buckets.set(key, cur);
             }
 
-            if (colors.length >= 3) {
-                colors.sort((a, b) => b.sat - a.sat);
-                const c1 = colors[0];
-                const c2 = colors[Math.floor(colors.length / 2)];
-                const c3 = colors[colors.length - 1];
-                setAmbientColors(`rgb(${c1.r},${c1.g},${c1.b})`, `rgb(${c2.r},${c2.g},${c2.b})`, `rgb(${c3.r},${c3.g},${c3.b})`);
-            } else if (colors.length > 0) {
-                const c = colors[0];
-                setAmbientColors(
-                    `rgb(${c.r},${c.g},${c.b})`,
-                    `rgb(${Math.min(255, c.r + 55)},${Math.min(255, c.g + 20)},${Math.max(0, c.b - 45)})`,
-                    `rgb(${Math.max(0, c.r - 40)},${Math.min(255, c.g + 45)},${Math.min(255, c.b + 40)})`
-                );
-            } else {
-                setAmbientColors('#6366f1', '#a855f7', '#ec4899');
+            const ranked = [...buckets.values()].sort((x, y) => y.n - x.n).slice(0, 3);
+            if (!ranked.length) {
+                setAmbientColors(neutral[0], neutral[1], neutral[2]);
+                return;
             }
+            const toCss = (c, dim) => {
+                const r = Math.round((c.r / c.n) * dim);
+                const g = Math.round((c.g / c.n) * dim);
+                const b = Math.round((c.b / c.n) * dim);
+                return 'rgb(' + r + ',' + g + ',' + b + ')';
+            };
+            const c1 = toCss(ranked[0], 0.55);
+            const c2 = ranked[1] ? toCss(ranked[1], 0.42) : c1;
+            const c3 = ranked[2] ? toCss(ranked[2], 0.34) : c2;
+            setAmbientColors(c1, c2, c3);
         } catch {
-            setAmbientColors('#6366f1', '#a855f7', '#ec4899');
+            setAmbientColors(neutral[0], neutral[1], neutral[2]);
         }
     };
-    img.onerror = () => {
-        setAmbientColors('#6366f1', '#a855f7', '#ec4899');
-    };
+    img.onerror = () => setAmbientColors(neutral[0], neutral[1], neutral[2]);
+    img.src = src;
 }
 
 function setAmbientColors(c1, c2, c3) {
@@ -1962,15 +1999,7 @@ async function loadModalLyricsForTrack(track) {
         console.warn('Modal lyrics fetch note:', err);
     }
 
-    if (!lrcText) {
-        lrcText = `[00:00.00]${track.title} - ${track.artist}
-[00:03.00]ANIX Studio Audio Engine
-[00:06.50]Lossless Master Quality Stream
-[00:11.00]Monochrome Sound Architecture
-[00:16.00]Synced lyrics for this track...
-[00:22.00]Pure Acoustics in Stillness
-[00:32.00]Apple Music Design Experience`;
-    }
+
 
     modalLyricsList = parseLRC(lrcText);
     renderModalLyrics();
@@ -2168,15 +2197,7 @@ async function loadLyricsForCurrentTrack() {
         }
     } catch {}
 
-    if (!lrcText) {
-        lrcText = `[00:00.00]${track.title} - ${track.artist}
-[00:04.00]ANIX Studio Audio Engine
-[00:08.50]Lossless Master Quality Stream
-[00:15.00]Monochrome Sound Architecture
-[00:22.00]Deep Resonance and Clarity
-[00:30.00]Pure Acoustics in Stillness
-[00:42.00]Apple Design Team Edition`;
-    }
+
 
     state.lyrics = parseLRC(lrcText);
     renderLyricsList();
@@ -2725,12 +2746,15 @@ function initSettings() {
             btnImportSc.disabled = true;
 
             try {
-                // SoundCloud import via Tauri backend (not implemented yet)
-                statusSc.className = 'settings-import-status is-error';
-                statusSc.textContent = 'SoundCloud import is coming in the next build';
+                const res = await importSoundCloudLikes(query, (msg) => {
+                    statusSc.textContent = msg;
+                });
+                statusSc.className = 'settings-import-status is-success';
+                statusSc.textContent = 'Imported ' + res.total + ' likes from @' + res.user + ' (' + res.added + ' new)';
+                showToast('Imported ' + res.total + ' SoundCloud likes');
             } catch (err) {
                 statusSc.className = 'settings-import-status is-error';
-                statusSc.textContent = 'Library import failed';
+                statusSc.textContent = 'Import failed: ' + (err && err.message ? err.message : err);
             } finally {
                 btnImportSc.disabled = false;
             }
@@ -2743,6 +2767,35 @@ function initSettings() {
 // --- Smart Recommendations System ---
 async function loadForYouRecommendations() {
     loadFavorites();
+    // With a liked library, build the feed from related tracks of recent likes.
+    const liked = (state.favorites || []).slice(0, 12).sort(() => Math.random() - 0.5).slice(0, 3);
+    if (liked.length >= 2) {
+        const collected = [];
+        const seen = new Set();
+        for (const seed of liked) {
+            if (seen.has(seed.id)) continue;
+            seen.add(seed.id);
+            collected.push(seed);
+            try {
+                const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 12 });
+                (rel || []).forEach((t) => {
+                    if (t && !seen.has(t.id)) {
+                        seen.add(t.id);
+                        collected.push(t);
+                    }
+                });
+            } catch {}
+        }
+        if (collected.length >= 8) {
+            state.queue = collected;
+            state.currentIndex = -1;
+            updateHeroBanner('For You', 'Based on your listening', collected);
+            renderTrackTable(collected);
+            renderQueuePanel();
+            tracksCounter.textContent = pluralTracks(collected.length);
+            return;
+        }
+    }
     try {
         const recs = await invoke('get_recommendations', { seed_ids: [], limit: 30 });
         if (recs && recs.length > 0 && !recs[0].error) {
@@ -2853,3 +2906,230 @@ window.addEventListener('unhandledrejection', (event) => {
     console.warn('[anix] unhandled rejection:', event.reason);
     event.preventDefault();
 });
+
+
+// ─── Persistent library (disk mirror of favourites/playlists) ───
+let librarySaveTimer = null;
+let libraryLoaded = false;
+
+function librarySnapshot() {
+    let stats = {};
+    try { stats = JSON.parse(localStorage.getItem('anix_play_stats') || '{}'); } catch {}
+    return JSON.stringify({
+        version: 2,
+        savedAt: new Date().toISOString(),
+        favorites: state.favorites || [],
+        playlists: state.userPlaylists || [],
+        stats,
+    });
+}
+
+function persistLibrary() {
+    if (!libraryLoaded) return;
+    clearTimeout(librarySaveTimer);
+    librarySaveTimer = setTimeout(() => {
+        try {
+            invoke('library_save', { json: librarySnapshot() }).catch(() => {});
+        } catch {}
+    }, 800);
+}
+
+function refreshLikeUI() {
+    if (!btnLike) return;
+    const liked = !!(state.currentTrack && state.likedTrackIds.has(state.currentTrack.id));
+    btnLike.classList.toggle('active', liked);
+}
+
+async function loadLibraryFromDisk() {
+    try {
+        const raw = await invoke('library_load');
+        if (raw) {
+            const data = JSON.parse(raw);
+            const localFavs = (() => {
+                try { return JSON.parse(localStorage.getItem('anix_favorites') || '[]'); } catch { return []; }
+            })();
+            if (Array.isArray(data.favorites) && data.favorites.length >= (localFavs.length || 0)) {
+                state.favorites = data.favorites;
+                state.likedTrackIds = new Set(data.favorites.map((t) => t.id));
+                localStorage.setItem('anix_favorites', JSON.stringify(state.favorites));
+            }
+            const localPls = (() => {
+                try { return JSON.parse(localStorage.getItem('anix_playlists') || '[]'); } catch { return []; }
+            })();
+            if (Array.isArray(data.playlists) && data.playlists.length >= (localPls.length || 0)) {
+                state.userPlaylists = data.playlists;
+                localStorage.setItem('anix_playlists', JSON.stringify(state.userPlaylists));
+            }
+            if (data.stats) {
+                try { localStorage.setItem('anix_play_stats', JSON.stringify(data.stats)); } catch {}
+            }
+            if (typeof renderUserPlaylistsNav === 'function') renderUserPlaylistsNav();
+            refreshLikeUI();
+        }
+    } catch (err) {
+        console.warn('[library] load failed:', err);
+    } finally {
+        libraryLoaded = true;
+    }
+}
+
+// ─── SoundCloud likes import ───
+async function importSoundCloudLikes(input, onProgress) {
+    if (onProgress) onProgress('Fetching likes from SoundCloud...');
+    const res = await invoke('sc_import_likes', { input, limit: 300 });
+    if (!res || !res.ok) throw new Error('import failed');
+    const tracks = res.tracks || [];
+    if (!tracks.length) throw new Error('this profile has no public likes');
+
+    const known = new Set((state.favorites || []).map((t) => t.id));
+    let added = 0;
+    tracks.forEach((t) => {
+        if (!known.has(t.id)) {
+            state.favorites.push(t);
+            known.add(t.id);
+            added += 1;
+        }
+    });
+    state.likedTrackIds = new Set(state.favorites.map((t) => t.id));
+    saveFavorites();
+
+    let pl = (state.userPlaylists || []).find((p) => p.name === 'SoundCloud Likes');
+    if (!pl) {
+        pl = {
+            id: 'pl_sc_' + Date.now(),
+            name: 'SoundCloud Likes',
+            description: 'Imported from @' + res.user,
+            artwork: tracks[0].artwork || '',
+            tracks: [],
+            createdAt: Date.now(),
+        };
+        if (!state.userPlaylists) state.userPlaylists = [];
+        state.userPlaylists.push(pl);
+    }
+    const have = new Set((pl.tracks || []).map((t) => t.id));
+    tracks.forEach((t) => {
+        if (!have.has(t.id)) {
+            pl.tracks.push(t);
+            have.add(t.id);
+        }
+    });
+    savePlaylists();
+    if (typeof renderUserPlaylistsNav === 'function') renderUserPlaylistsNav();
+    refreshLikeUI();
+    return { total: tracks.length, added, user: res.user };
+}
+
+// ─── My Wave: endless mix seeded from the liked library ───
+let waveAppending = false;
+
+async function loadMyWave() {
+    waveMode = true;
+    const liked = (state.favorites || []).slice();
+    const seeds = liked.sort(() => Math.random() - 0.5).slice(0, 4);
+
+    const collected = [];
+    const seen = new Set();
+    const push = (t) => {
+        if (t && t.id && !seen.has(t.id)) {
+            seen.add(t.id);
+            collected.push(t);
+        }
+    };
+
+    for (const seed of seeds) {
+        push(seed);
+        try {
+            const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 10 });
+            (rel || []).forEach(push);
+        } catch {}
+    }
+    if (collected.length < 12) {
+        try {
+            const recs = await invoke('get_recommendations', { seed_ids: [], limit: 30 });
+            (recs || []).forEach(push);
+        } catch {}
+    }
+    if (!collected.length) {
+        waveMode = false;
+        showToast('Like a few tracks first - My Wave needs a seed');
+        return;
+    }
+    state.queue = collected;
+    state.currentIndex = -1;
+    updateHeroBanner('My Wave', seeds.length ? 'Endless mix from your liked tracks' : 'Endless mix', collected, 'Personal radio');
+    renderTrackTable(collected);
+    renderQueuePanel();
+    tracksCounter.textContent = pluralTracks(collected.length);
+    playTrack(0);
+}
+
+async function extendWave() {
+    if (waveAppending || !waveMode || !state.queue || state.queue.length < 3) return;
+    waveAppending = true;
+    try {
+        const seen = new Set(state.queue.map((t) => t.id));
+        const added = [];
+        for (const seed of state.queue.slice(-3)) {
+            try {
+                const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 8 });
+                (rel || []).forEach((r) => {
+                    if (r && !seen.has(r.id)) {
+                        seen.add(r.id);
+                        added.push(r);
+                    }
+                });
+            } catch {}
+        }
+        if (added.length) {
+            state.queue.push(...added);
+            renderQueuePanel();
+            tracksCounter.textContent = pluralTracks(state.queue.length);
+        }
+    } finally {
+        waveAppending = false;
+    }
+}
+
+setInterval(() => {
+    if (!waveMode) return;
+    if (state.currentIndex < 0) return;
+    if (state.queue.length - state.currentIndex <= 4) extendWave();
+}, 5000);
+
+// ─── Cursor glow ───
+(function initCursorGlow() {
+    const glow = document.getElementById('cursor-glow');
+    if (!glow) return;
+    let targetX = window.innerWidth / 2;
+    let targetY = window.innerHeight / 2;
+    let x = targetX;
+    let y = targetY;
+    let visible = false;
+
+    window.addEventListener('mousemove', (e) => {
+        targetX = e.clientX;
+        targetY = e.clientY;
+        if (!visible) {
+            visible = true;
+            glow.style.opacity = '1';
+        }
+    });
+    document.addEventListener('mouseleave', () => {
+        visible = false;
+        glow.style.opacity = '0';
+    });
+    window.addEventListener('blur', () => {
+        visible = false;
+        glow.style.opacity = '0';
+    });
+
+    (function tick() {
+        x += (targetX - x) * 0.14;
+        y += (targetY - y) * 0.14;
+        glow.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+        requestAnimationFrame(tick);
+    })();
+})();
+
+// ─── Boot: restore the on-disk library after the first paint ───
+setTimeout(() => { loadLibraryFromDisk(); }, 600);

@@ -2,7 +2,7 @@ mod commands;
 mod media;
 mod net;
 
-use commands::{discord::*, lyrics::*, proxy::*, tracks::*};
+use commands::{discord::*, library::*, lyrics::*, proxy::*, soundcloud::*, tracks::*};
 use tauri::Manager;
 
 pub struct AppState {
@@ -26,6 +26,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             // network
             detect_local_proxy,
             set_custom_proxy,
+            // library persistence + SoundCloud import
+            library_load,
+            library_save,
+            library_path_hint,
+            sc_import_likes,
             // lyrics
             get_track_lyrics,
             // discord rich presence
