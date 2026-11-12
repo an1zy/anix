@@ -662,6 +662,7 @@ function renderQueuePanel() {
 // --- Audio Engine & Playback ---
 let hls = null;
 let visualizerRAF = null;
+let drmSkipStreak = 0;
 
 async function playTrack(index) {
     if (index < 0 || index >= state.queue.length) return;
@@ -781,12 +782,33 @@ async function playTrack(index) {
                 hls.loadSource(streamUrl);
                 hls.attachMedia(audio);
                 hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    drmSkipStreak = 0;
                     audio.muted = false;
                     if (audio.volume < 0.1) audio.volume = 0.8;
                     audio.play().then(onPlaySuccess).catch(onPlayFail);
                 });
                 hls.on(Hls.Events.ERROR, (event, data) => {
                     console.error('HLS error:', data);
+                    // Some SoundCloud uploads are FairPlay/SAMPLE-AES protected: the
+                    // manifest parses but the key request 403s. hls.js cannot decode
+                    // those, so skip instead of hanging on a silent player.
+                    if (data && (data.details === 'keyLoadError' || data.details === 'manifestLoadError')) {
+                        drmSkipStreak += 1;
+                        if (drmSkipStreak > 4) {
+                            drmSkipStreak = 0;
+                            showToast('Too many protected tracks in a row');
+                            setPlayState(false);
+                            return;
+                        }
+                        showToast('DRM-protected track - skipping');
+                        try { hls.destroy(); } catch {}
+                        hls = null;
+                        audio.pause();
+                        if (state.queue && state.queue.length > 1) {
+                            setTimeout(() => { btnNext.click(); }, 700);
+                        }
+                        return;
+                    }
                     if (data.fatal) {
                         switch (data.type) {
                             case Hls.ErrorTypes.NETWORK_ERROR:
@@ -867,7 +889,7 @@ btnPlay.addEventListener('click', () => {
     if (state.isPlaying) {
         audio.pause();
         setPlayState(false);
-        try { invoke('discord_clear'); } catch {}
+        try { invoke('discord_clear').catch(() => {}); } catch {}
     } else {
         if (!audio.src) {
             const idx = state.currentIndex >= 0 ? state.currentIndex : 0;
@@ -2650,7 +2672,7 @@ function initSettings() {
             localStorage.setItem('anix_discord_rpc', settingsRpcToggle.checked ? 'true' : 'false');
             showToast(settingsRpcToggle.checked ? 'Discord RPC on' : 'Discord RPC off');
             if (!settingsRpcToggle.checked) {
-                try { invoke('discord_clear'); } catch {}
+                try { invoke('discord_clear').catch(() => {}); } catch {}
             } else if (state.currentTrack) {
                 try { invoke('discord_update_presence', {
                     title: state.currentTrack.title,
@@ -2824,3 +2846,10 @@ audio.addEventListener('error', (e) => {
         });
     }
 })();
+
+// IPC failures (Discord offline, proxy down) are expected; never let them surface
+// as "Uncaught (in promise)" noise in the console.
+window.addEventListener('unhandledrejection', (event) => {
+    console.warn('[anix] unhandled rejection:', event.reason);
+    event.preventDefault();
+});
