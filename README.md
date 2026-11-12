@@ -59,6 +59,23 @@ large is written to `C:`.
 If no proxy is available the player still starts, but the catalogue will be empty —
 use **Settings → Custom proxy** to set one (e.g. `http://127.0.0.1:10809`).
 
+## Library, My Wave and recommendations
+
+- **Likes / playlists survive restarts twice**: in WebView2 localStorage *and* in a plain
+  JSON mirror at `E:\anix_cache\library.json` (written atomically by `library_save`,
+  restored on boot by `library_load`).
+- **SoundCloud likes import** (Settings → SoundCloud library): give a profile link or
+  nickname; the backend resolves the user and walks the cursor-paginated
+  `/users/:id/likes` feed. Imported tracks land in **Favorites** and in a
+  **SoundCloud Likes** playlist.
+- **My Wave** (sidebar → Discover): endless personal radio seeded from liked tracks —
+  related-track lookups, auto-extended while it plays.
+- **For You** is seeded from the liked library when one exists, charts otherwise.
+- **Lyrics** come from LRCLIB with looser title/artist variants; when nothing matches the
+  UI says so instead of inventing text.
+- **Ambient aura** in the fullscreen player takes its palette from the artwork
+  (hue-bucket averaging, dimmed) and pulses on detected bass transients, not a fixed timer.
+
 ## Known constraints
 
 - Windows only (WebView2 runtime required, preinstalled on Windows 10/11).
