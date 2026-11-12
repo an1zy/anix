@@ -2633,10 +2633,29 @@ function setRpcStatus(text) {
 
 let rpcConnected = false;
 
+let bundledAppId = '';
+let bundledAppName = '';
+let bundledAppFetched = false;
+
+async function ensureBundledApp() {
+    if (bundledAppFetched) return bundledAppId;
+    bundledAppFetched = true;
+    try {
+        const id = await invoke('discord_bundled_app');
+        bundledAppId = id || '';
+        if (bundledAppId) {
+            try { bundledAppName = await invoke('discord_app_info', { app_id: bundledAppId }); } catch {}
+        }
+    } catch {
+        bundledAppId = '';
+    }
+    return bundledAppId;
+}
+
 async function connectDiscord(manual) {
     const cfg = rpcConfig();
     if (!cfg.enabled && !manual) return;
-    const appId = (localStorage.getItem('anix_rpc_appid') || '').trim();
+    const appId = (localStorage.getItem('anix_rpc_appid') || '').trim() || (await ensureBundledApp());
     if (!appId) {
         setRpcStatus('No app ID - add yours above');
         if (manual) showToast('Add your Discord Application ID first');
@@ -2840,7 +2859,12 @@ function initSettings() {
     async function resolveAppName(id) {
         if (!rpcAppNameEl) return;
         if (!id) {
-            rpcAppNameEl.textContent = 'No app ID yet - the Discord card stays off.';
+            const bundled = await ensureBundledApp();
+            if (bundled) {
+                rpcAppNameEl.textContent = 'Built-in app works out of the box' + (bundledAppName ? ' (Listening to ' + bundledAppName + ')' : '');
+            } else {
+                rpcAppNameEl.textContent = 'No app ID yet - the Discord card stays off.';
+            }
             return;
         }
         rpcAppNameEl.textContent = 'Checking application...';
@@ -3474,7 +3498,8 @@ function shiftLyricOffset(delta) {
 
 
 // ─── Discord Rich Presence boot ───
-setTimeout(() => {
+setTimeout(async () => {
+    await ensureBundledApp();
     if (rpcConfig().enabled) connectDiscord(false);
 }, 2500);
 

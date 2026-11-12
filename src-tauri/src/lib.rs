@@ -38,6 +38,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             discord_update_presence,
             discord_clear,
             discord_app_info,
+            discord_bundled_app,
         ])
         .setup(|app| {
             let _ = app.get_webview_window("main");

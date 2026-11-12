@@ -61,9 +61,22 @@ fn discord_ipc_recv(pipe: &mut std::fs::File) -> std::io::Result<(u32, Vec<u8>)>
     Ok((opcode, payload))
 }
 
-/// Discord shows the *application name* of whatever client id is used, so the app
-/// must ship without a borrowed id: the user supplies their own application id
-/// (Discord Developer Portal) and the card then reads "Listening to <their name>".
+/// Publisher application id, baked into the build so end users need no setup.
+///
+/// Discord prints the application *name* on the activity card, so this must be an
+/// application you own (Developer Portal -> New Application -> "anix"). Paste the
+/// 19-digit id below before shipping a build; a per-user override in Settings wins.
+const BUNDLED_CLIENT_ID: &str = "1570474304238391369";
+
+/// True when a shipped, publisher-owned id is available.
+pub fn bundled_client_id() -> Option<String> {
+    let id = BUNDLED_CLIENT_ID.trim();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id.to_string())
+    }
+}
 
 fn open_pipe() -> Option<std::fs::File> {
     for i in 0..=9 {
@@ -78,7 +91,7 @@ fn open_pipe() -> Option<std::fs::File> {
 fn client_ids(override_id: Option<String>) -> Vec<String> {
     match override_id {
         Some(id) if !id.trim().is_empty() => vec![id.trim().to_string()],
-        _ => Vec::new(),
+        _ => bundled_client_id().into_iter().collect(),
     }
 }
 
@@ -340,4 +353,12 @@ pub async fn discord_app_info(app_id: String) -> Result<String, String> {
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
         .ok_or_else(|| "no name in response".to_string())
+}
+
+
+/// Lets the UI know whether the build already carries a publisher app id, so the
+/// Discord card can work with zero configuration for end users.
+#[tauri::command]
+pub async fn discord_bundled_app() -> Result<Option<String>, String> {
+    Ok(bundled_client_id())
 }
