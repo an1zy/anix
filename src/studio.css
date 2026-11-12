@@ -810,3 +810,84 @@ img {
   color: #c9c9d2;
   background: transparent;
 }
+
+/* ── Track table: no album column, time sits right ── */
+.track-table-header,
+.table-row {
+  grid-template-columns: 32px minmax(0, 1fr) 56px 26px;
+}
+
+.th-time {
+  text-align: right;
+  padding-right: 2px;
+}
+
+.row-time {
+  text-align: right;
+  padding-right: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.th-menu {
+  display: block;
+}
+
+/* ── Lighter compositing: big blur layers made window dragging stutter ── */
+.app-header {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: #0b0b0d;
+}
+
+.sidebar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: #0c0c0e;
+}
+
+.now-playing-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: #0c0c0e;
+}
+
+.player-dock {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: #0a0a0c;
+}
+
+/* ── Matte ambient glow in the fullscreen player ── */
+.ambient-light-blob {
+  filter: blur(120px) saturate(108%) !important;
+  mix-blend-mode: normal !important;
+}
+
+.ambient-blur-overlay {
+  background: rgba(5, 5, 6, 0.66) !important;
+  backdrop-filter: blur(40px) saturate(110%) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(110%) !important;
+}
+
+/* ── Volume inside the fullscreen player ── */
+.modal-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 14px;
+}
+
+.modal-volume .volume-slider-wrapper {
+  width: 104px;
+}
+
+.modal-volume .btn-dock-aux {
+  width: 26px;
+  height: 26px;
+}
+
+.modal-volume .btn-dock-aux.active {
+  color: #fff;
+  opacity: 1;
+}

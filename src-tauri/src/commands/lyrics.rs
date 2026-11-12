@@ -1,15 +1,55 @@
-//! Synced and plain lyrics via LRCLIB (https://lrclib.net) — free, no key required.
+//! Lyrics: synced text from LRCLIB, plus a SoundCloud-native fallback.
+//!
+//! Niche SoundCloud uploads are usually absent from lyrics databases, but
+//! uploaders often paste the full text into the track description — that is the
+//! most reliable source for exactly this catalogue.
 
 use crate::net::net;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LyricsResponse {
     pub found: bool,
     pub lrc: Option<String>,
     pub plain: Option<String>,
     pub source: Option<String>,
     pub error: Option<String>,
+}
+
+static LYRICS_CACHE: Mutex<Option<HashMap<String, (LyricsResponse, Instant)>>> = Mutex::new(None);
+
+fn cache_key(title: &str, artist: &str, track_id: Option<i64>) -> String {
+    format!(
+        "{}|{}|{}",
+        title.trim().to_lowercase(),
+        artist.trim().to_lowercase(),
+        track_id.unwrap_or(0)
+    )
+}
+
+fn cache_get(key: &str) -> Option<LyricsResponse> {
+    let mut guard = LYRICS_CACHE.lock().ok()?;
+    let map = guard.get_or_insert_with(HashMap::new);
+    let (value, at) = map.get(key)?;
+    if at.elapsed() < Duration::from_secs(6 * 3600) {
+        Some(value.clone())
+    } else {
+        map.remove(key);
+        None
+    }
+}
+
+fn cache_put(key: String, value: &LyricsResponse) {
+    if let Ok(mut guard) = LYRICS_CACHE.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        if map.len() > 300 {
+            map.clear();
+        }
+        map.insert(key, (value.clone(), Instant::now()));
+    }
 }
 
 fn enc(s: &str) -> String {
@@ -34,11 +74,11 @@ fn clean_title(title: &str) -> String {
     t.trim().to_string()
 }
 
-/// Uploaders decorate titles heavily — try the shapes LRCLIB is likely to know.
 fn title_variants(title: &str) -> Vec<String> {
     let base = clean_title(title);
     let mut out = vec![base.clone()];
 
+    // "Artist - Title" uploads: the right-hand side is the real song name.
     for sep in [" - ", " – ", " — "] {
         if let Some((_, right)) = base.split_once(sep) {
             let right = right.trim();
@@ -60,16 +100,41 @@ fn title_variants(title: &str) -> Vec<String> {
     }
     let stripped = stripped.trim().to_string();
     if !stripped.is_empty() && !out.iter().any(|v| *v == stripped) {
-        out.push(stripped);
+        out.push(stripped.clone());
     }
+
+    const NOISE: &[&str] = &[
+        "prod", "by", "slowed", "reverb", "nightcore", "sped", "extended", "official", "audio",
+        "lyrics", "lyric", "visualizer", "explicit", "mashup", "bootleg", "free", "dl",
+        "download", "out", "now", "remix", "edit", "version", "cover",
+    ];
+    let mut cleaned: Vec<String> = Vec::new();
+    for word in stripped
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+    {
+        let lower = word.to_lowercase();
+        if NOISE.contains(&lower.as_str()) {
+            continue;
+        }
+        if lower.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        cleaned.push(word.to_string());
+    }
+    let cleaned = cleaned.join(" ").trim().to_string();
+    if !cleaned.is_empty() && !out.iter().any(|v| *v == cleaned) {
+        out.push(cleaned);
+    }
+
     out.retain(|v| !v.trim().is_empty());
-    out.truncate(3);
+    out.truncate(4);
     out
 }
 
 fn artist_variants(artist: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for part in artist.split([',', '&', '×', '/', '|']) {
+    for part in artist.split([',', '&', '×', '/', '|', ';']) {
         let piece = part.trim();
         if piece.is_empty() {
             continue;
@@ -102,7 +167,13 @@ async fn lrclib_get(title: &str, artist: &str) -> Option<(Option<String>, Option
         enc(title),
         enc(artist)
     );
-    let resp = net().client().get(&url).send().await.ok()?;
+    let resp = net()
+        .client()
+        .get(&url)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -117,7 +188,13 @@ async fn lrclib_get(title: &str, artist: &str) -> Option<(Option<String>, Option
 
 async fn lrclib_search(title: &str, artist: &str) -> Option<(Option<String>, Option<String>)> {
     let url = format!("https://lrclib.net/api/search?q={}%20{}", enc(title), enc(artist));
-    let resp = net().client().get(&url).send().await.ok()?;
+    let resp = net()
+        .client()
+        .get(&url)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -135,10 +212,67 @@ async fn lrclib_search(title: &str, artist: &str) -> Option<(Option<String>, Opt
     plain_hit.map(|p| (None, Some(p)))
 }
 
-fn pack(
-    hit: (Option<String>, Option<String>),
-    source: &str,
-) -> LyricsResponse {
+/// Many SoundCloud uploads paste the whole text into the description.
+/// Accept it only when it really looks like lyrics, not a promo blurb.
+fn lyrics_from_description(description: &str) -> Option<String> {
+    let text = description.trim();
+    if text.len() < 80 {
+        return None;
+    }
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.len() < 6 {
+        return None;
+    }
+    let linkish = lines
+        .iter()
+        .filter(|l| l.contains("http://") || l.contains("https://") || l.starts_with('@'))
+        .count();
+    if linkish > 1 {
+        return None;
+    }
+    let textish = lines
+        .iter()
+        .filter(|l| l.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+        .count();
+    if textish * 2 < lines.len() {
+        return None;
+    }
+    Some(text.to_string())
+}
+
+async fn soundcloud_description(track_id: i64) -> Option<String> {
+    let n = net();
+    for attempt in 0..2 {
+        let cid = n.client_id(attempt > 0).await;
+        let url = format!("https://api-v2.soundcloud.com/tracks/{track_id}?client_id={cid}");
+        let resp = n
+            .client()
+            .get(&url)
+            .header("Referer", "https://soundcloud.com/")
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+            .ok()?;
+        if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+            continue;
+        }
+        if !resp.status().is_success() {
+            return None;
+        }
+        let data: serde_json::Value = resp.json().await.ok()?;
+        if let Some(desc) = non_empty(&data, "description") {
+            return lyrics_from_description(&desc);
+        }
+        return None;
+    }
+    None
+}
+
+fn pack(hit: (Option<String>, Option<String>), source: &str) -> LyricsResponse {
     let (synced, plain) = hit;
     LyricsResponse {
         found: true,
@@ -154,6 +288,7 @@ pub async fn get_track_lyrics(
     title: String,
     artist: String,
     file_path: Option<String>,
+    track_id: Option<i64>,
 ) -> Result<LyricsResponse, String> {
     if let Some(path) = file_path {
         let p = std::path::PathBuf::from(path);
@@ -175,30 +310,74 @@ pub async fn get_track_lyrics(
         artist.trim().to_string()
     };
 
+    let key = cache_key(&title, &artist, track_id);
+    if let Some(hit) = cache_get(&key) {
+        return Ok(hit);
+    }
+
     let titles = title_variants(&title);
     let artists = artist_variants(&artist);
+    let finish = |resp: LyricsResponse| {
+        cache_put(key.clone(), &resp);
+        Ok(resp)
+    };
 
-    for t in &titles {
-        for a in &artists {
-            if let Some(hit) = lrclib_get(t, a).await {
-                return Ok(pack(hit, "lrclib"));
+    // Uploads are often named "Artist - Title" by a random account, so the real
+    // performer is inside the title, not in the artist field.
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for candidate in titles.iter() {
+        for sep in [" - ", " – ", " — "] {
+            if let Some((left, right)) = candidate.split_once(sep) {
+                let left = left.trim();
+                let right = right.trim();
+                if left.is_empty() || right.is_empty() {
+                    continue;
+                }
+                // Both orders occur in the wild: "Artist - Title" and "Title - Artist".
+                if !pairs.iter().any(|(pt, pa)| pt == right && pa == left) {
+                    pairs.push((right.to_string(), left.to_string()));
+                }
+                if !pairs.iter().any(|(pt, pa)| pt == left && pa == right) {
+                    pairs.push((left.to_string(), right.to_string()));
+                }
             }
         }
     }
-    for t in &titles {
-        for a in &artists {
-            if let Some(hit) = lrclib_search(t, a).await {
-                return Ok(pack(hit, "lrclib-search"));
+    for t in titles.iter() {
+        for a in artists.iter() {
+            if !pairs.iter().any(|(pt, pa)| pt == t && pa == a) {
+                pairs.push((t.clone(), a.clone()));
             }
         }
     }
-    if let Some(first) = titles.first() {
-        if let Some(hit) = lrclib_search(first, "").await {
-            return Ok(pack(hit, "lrclib-title"));
+    pairs.truncate(6);
+
+    // 1. Exact metadata on LRCLIB (fast, synced when available).
+    for (t, a) in pairs.iter() {
+        if let Some(hit) = lrclib_get(t, a).await {
+            return finish(pack(hit, "lrclib"));
+        }
+    }
+    // 2. Fuzzy LRCLIB search on the two most likely candidates.
+    for (t, a) in pairs.iter().take(2) {
+        if let Some(hit) = lrclib_search(t, a).await {
+            return finish(pack(hit, "lrclib-search"));
+        }
+    }
+    // 3. The upload's own description (best bet for niche SoundCloud tracks).
+    if let Some(id) = track_id {
+        if let Some(text) = soundcloud_description(id).await {
+            return finish(LyricsResponse {
+                found: true,
+                lrc: None,
+                plain: Some(text),
+                source: Some("soundcloud-description".into()),
+                error: None,
+            });
         }
     }
 
-    Ok(LyricsResponse {
+    finish(LyricsResponse {
         found: false,
         lrc: None,
         plain: None,

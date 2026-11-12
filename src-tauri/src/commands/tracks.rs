@@ -125,6 +125,56 @@ async fn api_get(path: &str) -> Result<serde_json::Value, String> {
     Err("soundcloud rejected the request (401) - client id or proxy problem".into())
 }
 
+const NOISE_WORDS: &[&str] = &[
+    "prod", "slowed", "reverb", "nightcore", "sped", "remix", "edit", "official", "audio",
+    "lyrics", "free", "dl", "download", "version", "cover", "out", "now", "extended",
+];
+
+/// Loose fingerprint used to spot the same upload reposted under different names.
+fn dedupe_key(title: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0i32;
+    for ch in title.chars() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = (depth - 1).max(0),
+            c if depth == 0 => {
+                if c.is_alphanumeric() {
+                    for lower in c.to_lowercase() {
+                        out.push(lower);
+                    }
+                } else if c.is_whitespace() {
+                    out.push(' ');
+                }
+            }
+            _ => {}
+        }
+    }
+    out.split_whitespace()
+        .filter(|w| !NOISE_WORDS.contains(w))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Keeps the most played copy of every (title, ~duration) pair.
+fn dedupe_tracks(tracks: Vec<Track>) -> Vec<Track> {
+    let mut best: std::collections::HashMap<String, Track> = std::collections::HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for track in tracks {
+        let key = format!("{}#{}", dedupe_key(&track.title), track.duration_ms / 5000);
+        match best.get(&key) {
+            Some(existing) if existing.playback_count >= track.playback_count => {}
+            _ => {
+                if !order.contains(&key) {
+                    order.push(key.clone());
+                }
+                best.insert(key, track);
+            }
+        }
+    }
+    order.into_iter().filter_map(|k| best.remove(&k)).collect()
+}
+
 pub async fn search(query: &str, limit: usize) -> Result<Vec<Track>, String> {
     let q = query.trim();
     if q.is_empty() {

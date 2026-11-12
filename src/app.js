@@ -455,7 +455,6 @@ function createTrackRow(t, idx, queryHighlight = '') {
 
     const titleHtml = queryHighlight ? fuzzyMatch(queryHighlight, t.title).html : escapeHtml(t.title);
     const artistHtml = queryHighlight ? fuzzyMatch(queryHighlight, t.artist).html : escapeHtml(t.artist);
-    const albumHtml = queryHighlight ? fuzzyMatch(queryHighlight, t.album || 'Single').html : escapeHtml(t.album || 'Single');
 
     row.innerHTML = `
         ${numDisplay}
@@ -466,7 +465,6 @@ function createTrackRow(t, idx, queryHighlight = '') {
                 <span class="row-artist" title="${escapeHtml(t.artist)}">${artistHtml}</span>
             </div>
         </div>
-        <span class="row-album" title="${escapeHtml(t.album || t.artist)}">${albumHtml}</span>
         <span class="row-time">${t.duration_fmt || '0:00'}</span>
         <button class="row-more" aria-label="More options" title="More options">&#8942;</button>
     `;
@@ -1499,6 +1497,38 @@ audio.addEventListener('ended', () => {
     }
 });
 
+// ─── Volume: dock + fullscreen player stay in sync ───
+const modalVolumeBar = document.getElementById('modal-volume-bar');
+const modalVolFill = document.getElementById('modal-vol-fill');
+const modalBtnMute = document.getElementById('modal-btn-mute');
+
+function applyVolume(val) {
+    const value = Math.max(0, Math.min(100, Number(val) || 0));
+    audio.volume = value / 100;
+    audio.muted = value === 0;
+    volFill.style.width = value + '%';
+    if (modalVolFill) modalVolFill.style.width = value + '%';
+    // Setting .value programmatically does not fire 'input', so mirroring is safe.
+    if (volumeBar) volumeBar.value = value;
+    if (modalVolumeBar) modalVolumeBar.value = value;
+    if (btnMute) btnMute.classList.toggle('active', value === 0);
+    if (modalBtnMute) modalBtnMute.classList.toggle('active', value === 0);
+}
+
+if (modalVolumeBar) {
+    modalVolumeBar.addEventListener('input', (e) => applyVolume(e.target.value));
+    const initial = Number(volumeBar.value) || 80;
+    modalVolumeBar.value = initial;
+    if (modalVolFill) modalVolFill.style.width = initial + '%';
+}
+if (modalBtnMute) {
+    modalBtnMute.addEventListener('click', () => {
+        const next = audio.volume > 0 ? 0 : (Number(volumeBar.value) || 80);
+        applyVolume(next);
+        if (volumeBar) volumeBar.value = next;
+    });
+}
+
 seekBar.addEventListener('input', (e) => {
     if (!isNaN(audio.duration) && audio.duration > 0) {
         const targetSec = (Number(e.target.value) / 1000) * audio.duration;
@@ -1508,16 +1538,7 @@ seekBar.addEventListener('input', (e) => {
 });
 
 volumeBar.addEventListener('input', (e) => {
-    const val = Number(e.target.value);
-    audio.volume = val / 100;
-    volFill.style.width = `${val}%`;
-    if (val === 0) {
-        audio.muted = true;
-        btnMute.classList.add('active');
-    } else {
-        audio.muted = false;
-        btnMute.classList.remove('active');
-    }
+    applyVolume(e.target.value);
 });
 
 // --- Global Keyboard Shortcuts & Media Session ---
@@ -1646,6 +1667,9 @@ let audioCtx = null;
 let beatEnergy = 0;
 let avgBass = 0.15;
 let beatHold = 0;
+let lastBeatAt = 0;
+let bassHistory = [];
+let prevPlaying = false;
 let waveMode = false;
 let analyserNode = null;
 let freqDataArray = null;
@@ -1717,6 +1741,13 @@ window.addEventListener('click', () => {
 
 function drawVisualizer() {
     if (!canvas || !ctx) return;
+    const modalEl = document.getElementById('now-playing-modal');
+    const modalOpen = !!(modalEl && modalEl.classList.contains('open'));
+    if (!state.isPlaying && !modalOpen) {
+        // Idle: repaint occasionally instead of 60 times per second.
+        visualizerRAF = setTimeout(drawVisualizer, 500);
+        return;
+    }
     visualizerRAF = requestAnimationFrame(drawVisualizer);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -1766,26 +1797,34 @@ function drawVisualizer() {
         if (state.isPlaying) {
             let beat = 0;
             if (hasRealAudioData) {
-                // Attack on low-end transients, smooth release: follows the kick, not a timer.
-                if (bassEnergy > avgBass * 1.22 && bassEnergy > 0.16 && beatHold <= 0) {
+                // Transient detection over a rolling window: a kick is a low-end
+                // spike well above the recent mean, not a fixed timer.
+                if (!prevPlaying) bassHistory = [];
+                bassHistory.push(bassEnergy);
+                if (bassHistory.length > 70) bassHistory.shift();
+                const sum = bassHistory.reduce((a, b) => a + b, 0);
+                const mean = sum / Math.max(1, bassHistory.length);
+                let variance = 0;
+                for (const v of bassHistory) variance += (v - mean) * (v - mean);
+                const std = Math.sqrt(variance / Math.max(1, bassHistory.length));
+                const nowMs = performance.now();
+                if (bassEnergy > mean + Math.max(0.015, std * 1.1) && nowMs - lastBeatAt > 200) {
                     beatEnergy = 1;
-                    beatHold = 8;
-                } else {
-                    beatEnergy *= 0.90;
+                    lastBeatAt = nowMs;
                 }
-                beatHold = Math.max(0, beatHold - 1);
-                avgBass = avgBass * 0.9 + bassEnergy * 0.1;
+                beatEnergy *= 0.92;
                 beat = beatEnergy;
             } else {
                 beat = Math.pow(Math.sin(beatFraction * Math.PI), 2);
             }
-            const beatScale = 1 + beat * 0.05;
-            const blobOpacity = 0.12 + beat * 0.07;
+            prevPlaying = state.isPlaying;
+            const beatScale = 1 + beat * 0.06;
+            const blobOpacity = 0.17 + beat * 0.10;
             document.documentElement.style.setProperty('--ambient-beat-scale', beatScale.toFixed(3));
             document.documentElement.style.setProperty('--ambient-blob-opacity', blobOpacity.toFixed(3));
         } else {
             document.documentElement.style.setProperty('--ambient-beat-scale', '1');
-            document.documentElement.style.setProperty('--ambient-blob-opacity', '0.12');
+            document.documentElement.style.setProperty('--ambient-blob-opacity', '0.17');
         }
     }
 
@@ -1916,15 +1955,19 @@ function extractArtworkColors(artworkUrl) {
                 setAmbientColors(neutral[0], neutral[1], neutral[2]);
                 return;
             }
-            const toCss = (c, dim) => {
-                const r = Math.round((c.r / c.n) * dim);
-                const g = Math.round((c.g / c.n) * dim);
-                const b = Math.round((c.b / c.n) * dim);
-                return 'rgb(' + r + ',' + g + ',' + b + ')';
+            // Normalise each colour to a target brightness so dark sleeves still
+            // produce a visible (but matte) tint instead of near-black.
+            const toCss = (c, target) => {
+                const r = c.r / c.n;
+                const g = c.g / c.n;
+                const b = c.b / c.n;
+                const max = Math.max(r, g, b, 1);
+                const k = target / max;
+                return 'rgb(' + Math.min(255, Math.round(r * k)) + ',' + Math.min(255, Math.round(g * k)) + ',' + Math.min(255, Math.round(b * k)) + ')';
             };
-            const c1 = toCss(ranked[0], 0.55);
-            const c2 = ranked[1] ? toCss(ranked[1], 0.42) : c1;
-            const c3 = ranked[2] ? toCss(ranked[2], 0.34) : c2;
+            const c1 = toCss(ranked[0], 168);
+            const c2 = ranked[1] ? toCss(ranked[1], 132) : c1;
+            const c3 = ranked[2] ? toCss(ranked[2], 104) : c2;
             setAmbientColors(c1, c2, c3);
         } catch {
             setAmbientColors(neutral[0], neutral[1], neutral[2]);
@@ -1992,7 +2035,7 @@ async function loadModalLyricsForTrack(track) {
     let lrcText = null;
     let plainText = null;
     try {
-        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null });
+        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null, track_id: track.id || null });
         if (res && res.found) {
             lrcText = res.lrc || null;
             plainText = res.plain || null;
@@ -2209,7 +2252,7 @@ async function loadLyricsForCurrentTrack() {
     let lrcText = null;
     let plainText = null;
     try {
-        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null });
+        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null, track_id: track.id || null });
         if (res && res.found) {
             lrcText = res.lrc || null;
             plainText = res.plain || null;
@@ -3114,37 +3157,6 @@ setInterval(() => {
     if (state.currentIndex < 0) return;
     if (state.queue.length - state.currentIndex <= 4) extendWave();
 }, 5000);
-
-// ─── Cursor glow ───
-(function initCursorGlow() {
-    const glow = document.getElementById('cursor-glow');
-    if (!glow) return;
-    let targetX = window.innerWidth / 2;
-    let targetY = window.innerHeight / 2;
-    let x = targetX;
-    let y = targetY;
-    let visible = false;
-
-    window.addEventListener('mousemove', (e) => {
-        targetX = e.clientX;
-        targetY = e.clientY;
-        if (!visible) visible = true;
-        // Keep the title bar / search field clean: no light smudge over the chrome.
-        const overChrome = e.clientY <= 58;
-        glow.style.opacity = overChrome ? '0' : '1';
-    });
-    document.addEventListener('mouseleave', () => {
-        visible = false;
-        glow.style.opacity = '0';
-    });
-
-    (function tick() {
-        x += (targetX - x) * 0.14;
-        y += (targetY - y) * 0.14;
-        glow.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
-        requestAnimationFrame(tick);
-    })();
-})();
 
 // ─── Boot: restore the on-disk library after the first paint ───
 setTimeout(() => { loadLibraryFromDisk(); }, 600);
