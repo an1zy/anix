@@ -45,14 +45,6 @@
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                             <span>For You</span>
                         </button>
-                        <button class="nav-item" data-tab="explore" data-query="new electronic releases">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-                            <span>Explore</span>
-                        </button>
-                        <button class="nav-item" data-tab="radio" data-query="radio mix techno house">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48 0a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
-                            <span>Radio</span>
-                        </button>
                         <button class="nav-item" data-tab="wave" id="nav-my-wave">
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c2 0 3-6 5-6s3 12 5 12 3-9 5-9 3 3 5 3"/></svg>
                             <span>My Wave</span>
@@ -66,14 +58,6 @@
                         <button class="nav-item" data-tab="recent">
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                             <span>Recently Added</span>
-                        </button>
-                        <button class="nav-item" data-tab="artists" data-query="ambient electronic artists">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            <span>Artists</span>
-                        </button>
-                        <button class="nav-item" data-tab="albums" data-query="top albums electronic">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                            <span>Albums</span>
                         </button>
                         <button class="nav-item" data-tab="favorites" id="nav-favorites">
                             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
@@ -518,6 +502,53 @@
                             <input type="checkbox" id="settings-rpc-toggle" checked>
                             <span class="switch-slider"></span>
                         </label>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <div class="settings-section-header">
+                        <span class="settings-section-title">Discord card</span>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Artwork cover</span>
+                            <span class="settings-row-desc">Show the track cover as the large image</span>
+                        </div>
+                        <label class="settings-switch">
+                            <input type="checkbox" id="settings-rpc-artwork" checked>
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Progress bar</span>
+                            <span class="settings-row-desc">Elapsed and remaining time in Discord</span>
+                        </div>
+                        <label class="settings-switch">
+                            <input type="checkbox" id="settings-rpc-progress" checked>
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="settings-row-stacked">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Second line</span>
+                            <span class="settings-row-desc">Use {artist} as a placeholder — e.g. "by {artist} · anix"</span>
+                        </div>
+                        <input type="text" id="settings-rpc-line" class="settings-text-input" placeholder="by {artist}" maxlength="80">
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Connection</span>
+                            <span class="settings-row-desc" id="rpc-status">Not connected</span>
+                        </div>
+                        <button class="settings-btn" id="btn-rpc-connect">Connect</button>
+                    </div>
+                    <div class="settings-row-stacked">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">App ID</span>
+                            <span class="settings-row-desc">Optional: your own Discord application id — its name is what Discord shows as “Listening to …”</span>
+                        </div>
+                        <input type="text" id="settings-rpc-appid" class="settings-text-input" placeholder="leave empty to use the default" maxlength="32">
                     </div>
                 </div>
 

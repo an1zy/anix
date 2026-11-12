@@ -61,8 +61,33 @@ fn discord_ipc_recv(pipe: &mut std::fs::File) -> std::io::Result<(u32, Vec<u8>)>
     Ok((opcode, payload))
 }
 
-#[tauri::command]
-pub async fn discord_connect(state: State<'_, AppState>) -> Result<DiscordConnectResponse, String> {
+/// Public Discord applications that accept Rich Presence from third-party clients.
+/// The first one is the widely used discord-rpc test app; a custom id from
+/// Settings wins over this list.
+const DEFAULT_CLIENT_IDS: &[&str] = &["367827983903490050", "1205629472381288498"];
+
+fn open_pipe() -> Option<std::fs::File> {
+    for i in 0..=9 {
+        let pipe_path = format!("\\\\.\\pipe\\discord-ipc-{}", i);
+        if let Ok(f) = std::fs::File::options().read(true).write(true).open(&pipe_path) {
+            return Some(f);
+        }
+    }
+    None
+}
+
+fn client_ids(override_id: Option<String>) -> Vec<String> {
+    match override_id {
+        Some(id) if !id.trim().is_empty() => vec![id.trim().to_string()],
+        _ => DEFAULT_CLIENT_IDS.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn discord_connect(
+    state: State<'_, AppState>,
+    client_id: Option<String>,
+) -> Result<DiscordConnectResponse, String> {
     if DISCORD_CONNECTED.load(Ordering::SeqCst) {
         return Ok(DiscordConnectResponse {
             success: true,
@@ -70,93 +95,85 @@ pub async fn discord_connect(state: State<'_, AppState>) -> Result<DiscordConnec
         });
     }
 
-    let client_id = "1205629472381288498";
+    let mut last_error = String::from("Discord is not running");
+    for id in client_ids(client_id) {
+        let mut pipe = match open_pipe() {
+            Some(p) => p,
+            None => return Err("Discord is not running (no IPC pipe found)".to_string()),
+        };
 
-    // Try to connect to Discord named pipes (0-9)
-    let mut pipe: Option<std::fs::File> = None;
-    for i in 0..=9 {
-        let pipe_path = format!("\\\\.\\pipe\\discord-ipc-{}", i);
-        match std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open(&pipe_path)
-        {
-            Ok(f) => {
-                pipe = Some(f);
-                break;
+        let handshake = serde_json::json!({ "v": 1, "client_id": id });
+        if let Err(e) = discord_ipc_send(&mut pipe, 0, &handshake.to_string()) {
+            last_error = format!("handshake send failed: {e}");
+            continue;
+        }
+
+        let (opcode, payload) = match discord_ipc_recv(&mut pipe) {
+            Ok(v) => v,
+            Err(e) => {
+                last_error = format!("handshake read failed: {e}");
+                continue;
             }
-            Err(_) => continue,
+        };
+        if opcode == 2 {
+            let text = String::from_utf8_lossy(&payload).to_string();
+            last_error = if text.contains("4000") {
+                format!("Discord rejected app id {id} (invalid client id)")
+            } else {
+                format!("Discord closed the connection: {text}")
+            };
+            continue;
         }
-    }
-
-    let mut pipe = match pipe {
-        Some(p) => p,
-        None => {
-            return Err("Discord application not running or named pipes unavailable".to_string());
+        if opcode != 1 {
+            last_error = format!("unexpected handshake opcode {opcode}");
+            continue;
         }
-    };
+        let parsed: serde_json::Value = match serde_json::from_slice(&payload) {
+            Ok(v) => v,
+            Err(e) => {
+                last_error = format!("handshake parse failed: {e}");
+                continue;
+            }
+        };
+        if parsed.get("cmd").and_then(|v| v.as_str()) != Some("DISPATCH") {
+            last_error = "Discord handshake returned an error".to_string();
+            continue;
+        }
 
-    // Set read/write timeouts (best-effort, skipped on this platform)
-// let _ = pipe.set_read_timeout(Some(Duration::from_secs(5)));
-// let _ = pipe.set_write_timeout(Some(Duration::from_secs(5)));
-
-    // Send handshake (opcode 0)
-    let handshake = serde_json::json!({
-        "v": 1,
-        "client_id": client_id
-    });
-    discord_ipc_send(&mut pipe, 0, &handshake.to_string())
-        .map_err(|e| format!("Discord handshake send failed: {}", e))?;
-
-    // Receive handshake response
-    let (resp_opcode, resp_payload) = discord_ipc_recv(&mut pipe)
-        .map_err(|e| format!("Discord handshake recv failed: {}", e))?;
-
-    if resp_opcode != 1 {
-        return Err(format!("Discord handshake failed: unexpected opcode {}", resp_opcode));
-    }
-
-    let resp: serde_json::Value = serde_json::from_slice(&resp_payload)
-        .map_err(|e| format!("Discord handshake parse failed: {}", e))?;
-
-    if resp.get("cmd").and_then(|v| v.as_str()) != Some("DISPATCH") {
-        return Err("Discord handshake failed: bad response".to_string());
-    }
-
-    // Send SET_ACTIVITY (opcode 1) with initial presence
-    let activity = serde_json::json!({
-        "cmd": "SET_ACTIVITY",
-        "args": {
-            "activity": {
-                "state": "ANIX Player",
-                "details": "Idle",
-                "assets": {
-                    "large_image": "soundcloud_logo",
-                    "large_text": "ANIX Player"
-                }
+        // Idle placeholder until the first track is reported.
+        let idle = serde_json::json!({
+            "cmd": "SET_ACTIVITY",
+            "args": {
+                "activity": {
+                    "details": "Browsing the library",
+                    "state": "anix",
+                    "type": 2,
+                    "assets": { "large_text": "anix" }
+                },
+                "pid": std::process::id()
             },
-            "pid": std::process::id()
-        },
-        "nonce": format!("{}", std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0))
-    });
-    discord_ipc_send(&mut pipe, 1, &activity.to_string())
-        .map_err(|e| format!("Discord set activity failed: {}", e))?;
+            "nonce": format!("{}", std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0))
+        });
+        let _ = discord_ipc_send(&mut pipe, 1, &idle.to_string());
 
-    DISCORD_CONNECTED.store(true, Ordering::SeqCst);
-    let mut discord = state.discord.lock().unwrap();
-    *discord = Some(DiscordRPC {
-        client_id: client_id.to_string(),
-        connected: true,
-        pipe: Some(Mutex::new(pipe)),
-    });
+        DISCORD_CONNECTED.store(true, Ordering::SeqCst);
+        let mut discord = state.discord.lock().unwrap();
+        *discord = Some(DiscordRPC {
+            client_id: id,
+            connected: true,
+            pipe: Some(Mutex::new(pipe)),
+        });
 
-    Ok(DiscordConnectResponse {
-        success: true,
-        connected: true,
-    })
+        return Ok(DiscordConnectResponse {
+            success: true,
+            connected: true,
+        });
+    }
+
+    Err(last_error)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -166,53 +183,96 @@ pub async fn discord_update_presence(
     artist: String,
     duration_sec: Option<i64>,
     artwork_url: Option<String>,
+    permalink: Option<String>,
+    position_sec: Option<i64>,
+    status_line: Option<String>,
+    show_progress: Option<bool>,
 ) -> Result<(), String> {
-    let presence = DiscordPresence {
-        title,
-        artist,
-        duration_sec: duration_sec.unwrap_or(0),
-        artwork_url: artwork_url.unwrap_or_default(),
-    };
     if !DISCORD_CONNECTED.load(Ordering::SeqCst) {
         return Err("Discord RPC not connected".to_string());
     }
 
     let discord = state.discord.lock().unwrap();
     let discord = discord.as_ref().ok_or("Discord RPC not initialized")?;
+    let pipe_mutex = match &discord.pipe {
+        Some(p) => p,
+        None => return Err("Discord pipe unavailable".to_string()),
+    };
 
-    if let Some(pipe_mutex) = &discord.pipe {
-        let mut pipe = pipe_mutex.lock().unwrap();
-        let activity = serde_json::json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "activity": {
-                    "state": format!("by {}", presence.artist),
-                    "details": presence.title,
-                    "timestamps": {
-                        "start": std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map(|d| d.as_secs())
-                            .unwrap_or(0),
-                    },
-                    "assets": {
-                        "large_image": if presence.artwork_url.is_empty() {
-                            "soundcloud_logo"
-                        } else {
-                            "soundcloud_logo"
-                        },
-                        "large_text": "ANIX Player"
-                    }
-                },
-                "pid": std::process::id()
-            },
-            "nonce": format!("{}", std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or(0))
-        });
-        discord_ipc_send(&mut pipe, 1, &activity.to_string())
-            .map_err(|e| format!("Discord set activity failed: {}", e))?;
+    // Discord caps these fields at 128 characters.
+    let clip = |text: &str| -> String {
+        let mut out = String::new();
+        for ch in text.chars() {
+            if out.chars().count() >= 126 {
+                out.push_str("..");
+                break;
+            }
+            out.push(ch);
+        }
+        out
+    };
+
+    let artist = artist.trim();
+    let template = status_line
+        .as_deref()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .unwrap_or("by {artist}");
+    let state_line = clip(&template.replace("{artist}", artist));
+
+    let mut activity = serde_json::json!({
+        "details": clip(title.trim()),
+        "state": state_line,
+        // type 2 renders as "Listening to anix" in the Discord card.
+        "type": 2,
+        "assets": {
+            "large_text": clip(&format!("{} - {}", artist, title.trim()))
+        }
+    });
+
+    if let Some(url) = artwork_url.as_deref().filter(|u| u.starts_with("https://")) {
+        activity["assets"]["large_image"] = serde_json::Value::String(url.to_string());
     }
+    if let Some(link) = permalink.as_deref().filter(|u| u.starts_with("https://")) {
+        activity["buttons"] = serde_json::json!([{ "label": "Listen on SoundCloud", "url": link }]);
+    }
+
+    let duration = duration_sec.unwrap_or(0);
+    if show_progress.unwrap_or(true) && duration > 0 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let position = position_sec.unwrap_or(0).clamp(0, duration);
+        let start = now - position;
+        activity["timestamps"] = serde_json::json!({
+            "start": start,
+            "end": start + duration
+        });
+    } else {
+        activity["timestamps"] = serde_json::json!({
+            "start": std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+        });
+    }
+
+    let payload = serde_json::json!({
+        "cmd": "SET_ACTIVITY",
+        "args": {
+            "activity": activity,
+            "pid": std::process::id()
+        },
+        "nonce": format!("{}", std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0))
+    });
+
+    let mut pipe = pipe_mutex.lock().unwrap();
+    discord_ipc_send(&mut pipe, 1, &payload.to_string())
+        .map_err(|e| format!("Discord set activity failed: {e}"))?;
 
     Ok(())
 }

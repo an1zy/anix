@@ -16,6 +16,7 @@ pub struct Track {
     pub duration_fmt: String,
     pub duration_ms: i64,
     pub artwork: Option<String>,
+    pub artwork_raw: Option<String>,
     pub playback_count: i64,
     pub likes_count: i64,
     pub genre: Option<String>,
@@ -62,12 +63,14 @@ pub fn map_track(item: &serde_json::Value) -> Option<Track> {
         .and_then(|v| v.as_str())
         .or_else(|| item.get("user").and_then(|u| u.get("avatar_url")).and_then(|v| v.as_str()))
         .unwrap_or("");
-    let artwork = if artwork_raw.is_empty() {
+    let artwork_public = if artwork_raw.is_empty() {
         None
     } else {
-        let big = artwork_raw.replace("-large.", "-t500x500.");
-        Some(media::proxied("image", &big))
+        Some(artwork_raw.replace("-large.", "-t500x500."))
     };
+    let artwork = artwork_public
+        .as_ref()
+        .map(|big| media::proxied("image", big));
 
     let album = text_or(item, &["publisher_metadata", "album_title"])
         .or_else(|| text_or(item, &["genre"]))
@@ -88,6 +91,7 @@ pub fn map_track(item: &serde_json::Value) -> Option<Track> {
         duration_fmt: format_duration(duration_ms),
         duration_ms,
         artwork,
+        artwork_raw: artwork_public,
         playback_count: num(item, "playback_count"),
         likes_count: num(item, "likes_count"),
         genre: text_or(item, &["genre"]),

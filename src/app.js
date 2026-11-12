@@ -741,12 +741,7 @@ async function playTrack(index) {
             const onPlaySuccess = () => {
                 setPlayState(true);
                 setupWebAudio();
-                try { invoke('discord_update_presence', {
-                    title: track.title,
-                    artist: track.artist,
-                    duration_sec: Math.floor((track.duration_ms || 0) / 1000),
-                    artwork_url: track.artwork || ''
-                }); } catch {}
+                updateDiscordPresence(track);
             };
             const onPlayFail = (e) => {
                 console.warn('Audio play auto error:', e);
@@ -1425,7 +1420,8 @@ btnMute.addEventListener('click', () => {
 // FIX: btn-devices - was missing entirely, now toggles Discord RPC
 btnDevices.addEventListener('click', async () => {
     try {
-        const res = await invoke('discord_connect');
+        const appId = (localStorage.getItem('anix_rpc_appid') || '').trim();
+        const res = await invoke('discord_connect', { client_id: appId || null });
         if (res && res.connected) {
             showToast('Discord RPC connected');
             btnDevices.classList.add('active');
@@ -2634,6 +2630,62 @@ const btnImportSc = document.getElementById('btn-import-sc');
 const inputSc = document.getElementById('settings-sc-input');
 const statusSc = document.getElementById('sc-import-status');
 
+function rpcConfig() {
+    return {
+        enabled: localStorage.getItem('anix_discord_rpc') !== 'false',
+        artwork: localStorage.getItem('anix_rpc_artwork') !== 'false',
+        progress: localStorage.getItem('anix_rpc_progress') !== 'false',
+        line: localStorage.getItem('anix_rpc_line') || 'by {artist}',
+    };
+}
+
+function setRpcStatus(text) {
+    const el = document.getElementById('rpc-status');
+    if (el) el.textContent = text;
+}
+
+let rpcConnected = false;
+
+async function connectDiscord(manual) {
+    const cfg = rpcConfig();
+    if (!cfg.enabled && !manual) return;
+    setRpcStatus('Connecting…');
+    try {
+        const res = await invoke('discord_connect');
+        rpcConnected = !!(res && res.connected);
+        setRpcStatus(rpcConnected ? 'Connected to Discord' : 'Discord not available');
+        if (rpcConnected) {
+            updateDiscordPresence(state.currentTrack);
+            showToast('Discord Rich Presence connected');
+        } else if (manual) {
+            showToast('Discord not running');
+        }
+    } catch (err) {
+        rpcConnected = false;
+        setRpcStatus('Discord not running');
+        if (manual) showToast('Discord not running');
+    }
+}
+
+async function updateDiscordPresence(track) {
+    const cfg = rpcConfig();
+    if (!cfg.enabled || !rpcConnected || !track) return;
+    try {
+        await invoke('discord_update_presence', {
+            title: track.title || 'Unknown track',
+            artist: track.artist || 'Unknown artist',
+            duration_sec: Math.floor((track.duration_ms || 0) / 1000),
+            artwork_url: cfg.artwork ? (track.artwork_raw || '') : '',
+            permalink: track.permalink_url || '',
+            position_sec: Math.floor(audio.currentTime || 0),
+            status_line: cfg.line,
+            show_progress: cfg.progress,
+        });
+    } catch (err) {
+        console.warn('[discord] presence update failed:', err);
+    }
+}
+
 function openSettings() {
     if (!settingsModal) return;
     settingsModal.hidden = false;
@@ -2745,21 +2797,61 @@ function initSettings() {
     }
 
     if (settingsRpcToggle) {
-        const savedRpc = localStorage.getItem('anix_discord_rpc');
-        settingsRpcToggle.checked = savedRpc === null ? true : savedRpc === 'true';
+        settingsRpcToggle.checked = rpcConfig().enabled;
         settingsRpcToggle.addEventListener('change', () => {
             localStorage.setItem('anix_discord_rpc', settingsRpcToggle.checked ? 'true' : 'false');
-            showToast(settingsRpcToggle.checked ? 'Discord RPC on' : 'Discord RPC off');
+            showToast(settingsRpcToggle.checked ? 'Discord Rich Presence on' : 'Discord Rich Presence off');
             if (!settingsRpcToggle.checked) {
                 try { invoke('discord_clear').catch(() => {}); } catch {}
-            } else if (state.currentTrack) {
-                try { invoke('discord_update_presence', {
-                    title: state.currentTrack.title,
-                    artist: state.currentTrack.artist,
-                    duration_sec: Math.floor((state.currentTrack.duration_ms || 0) / 1000),
-                    artwork_url: state.currentTrack.artwork || ''
-                }); } catch {}
+                setRpcStatus('Disabled');
+            } else {
+                connectDiscord();
             }
+        });
+    }
+
+    const rpcArtworkToggle = document.getElementById('settings-rpc-artwork');
+    const rpcProgressToggle = document.getElementById('settings-rpc-progress');
+    const rpcLineInput = document.getElementById('settings-rpc-line');
+    const btnRpcConnect = document.getElementById('btn-rpc-connect');
+
+    if (rpcArtworkToggle) {
+        rpcArtworkToggle.checked = rpcConfig().artwork;
+        rpcArtworkToggle.addEventListener('change', () => {
+            localStorage.setItem('anix_rpc_artwork', rpcArtworkToggle.checked ? 'true' : 'false');
+            updateDiscordPresence(state.currentTrack);
+        });
+    }
+    if (rpcProgressToggle) {
+        rpcProgressToggle.checked = rpcConfig().progress;
+        rpcProgressToggle.addEventListener('change', () => {
+            localStorage.setItem('anix_rpc_progress', rpcProgressToggle.checked ? 'true' : 'false');
+            updateDiscordPresence(state.currentTrack);
+        });
+    }
+    if (rpcLineInput) {
+        rpcLineInput.value = rpcConfig().line;
+        rpcLineInput.addEventListener('change', () => {
+            localStorage.setItem('anix_rpc_line', rpcLineInput.value.trim() || 'by {artist}');
+            updateDiscordPresence(state.currentTrack);
+        });
+    }
+    if (btnRpcConnect) {
+        btnRpcConnect.addEventListener('click', () => connectDiscord(true));
+    }
+
+    const rpcAppIdInput = document.getElementById('settings-rpc-appid');
+    if (rpcAppIdInput) {
+        rpcAppIdInput.value = localStorage.getItem('anix_rpc_appid') || '';
+        rpcAppIdInput.addEventListener('change', async () => {
+            const value = rpcAppIdInput.value.trim();
+            if (value) localStorage.setItem('anix_rpc_appid', value);
+            else localStorage.removeItem('anix_rpc_appid');
+            // Re-handshake so the new app id takes effect immediately.
+            try { await invoke('discord_clear'); } catch {}
+            rpcConnected = false;
+            setRpcStatus('Reconnecting…');
+            connectDiscord(true);
         });
     }
 
@@ -3347,3 +3439,16 @@ function shiftLyricOffset(delta) {
     if (minus) minus.addEventListener('click', () => shiftLyricOffset(-0.5));
     if (plus) plus.addEventListener('click', () => shiftLyricOffset(0.5));
 })();
+
+
+// ─── Discord Rich Presence boot ───
+setTimeout(() => {
+    if (rpcConfig().enabled) connectDiscord(false);
+}, 2500);
+
+// Keep Discord's progress bar honest after seeks / pauses.
+setInterval(() => {
+    if (rpcConnected && state.isPlaying && state.currentTrack) {
+        updateDiscordPresence(state.currentTrack);
+    }
+}, 20000);
