@@ -714,3 +714,14 @@ body.anix-studio {
   color: #9ff0bd;
   background: rgba(80, 220, 140, 0.1);
 }
+
+/* id-level override wins over the base #search-input padding rule */
+#search-input {
+  padding: 0 26px 0 0;
+  font-size: 12.5px;
+  letter-spacing: -0.005em;
+}
+
+#search-input::placeholder {
+  color: #6c6c76;
+}
