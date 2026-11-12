@@ -1,0 +1,551 @@
+/* ─────────────────────────────────────────────────────────────
+   ANIX Studio · design pass
+   Sits on top of style.css: local typography, Figma-accurate
+   track table with popularity, frameless window chrome, panel metrics.
+   ───────────────────────────────────────────────────────────── */
+
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/Inter.ttf") format("truetype-variations"),
+       url("./fonts/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-outlier: "Inter", ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
+  --font-tabular: "Inter", "Segoe UI", sans-serif;
+}
+
+body.anix-studio {
+  font-family: var(--font-body);
+  font-feature-settings: "cv05" 1, "ss03" 1, "tnum" 1;
+  letter-spacing: -0.006em;
+}
+
+/* ── Frameless window chrome ── */
+.app-header {
+  height: 56px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 116px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 0 20px;
+  background-color: rgba(12, 12, 13, 0.86);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  cursor: default;
+  user-select: none;
+}
+
+.header-brand .brand-text {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+
+.header-brand .brand-dot {
+  color: #6d6d78;
+}
+
+.header-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.header-search:focus-within {
+  background-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.header-search .search-glass {
+  width: 14px;
+  height: 14px;
+  color: #77777f;
+  flex-shrink: 0;
+}
+
+.header-search input {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #f2f2f4;
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 0 8px;
+  outline: none;
+}
+
+.header-search input::placeholder {
+  color: #6c6c76;
+}
+
+.search-clear-btn {
+  border: none;
+  background: transparent;
+  color: #8a8a93;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.window-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.win-btn {
+  width: 34px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #9c9ca6;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.win-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.win-btn svg rect {
+  stroke: currentColor;
+}
+
+.win-btn:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.win-btn.win-close:hover {
+  background-color: #c0392b;
+  color: #fff;
+}
+
+/* ── Sidebar metrics ── */
+.sidebar {
+  width: 220px;
+  padding: 14px 10px;
+  gap: 2px;
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.section-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5f5f69;
+  padding: 0 10px;
+  margin-bottom: 4px;
+}
+
+.sidebar-nav .nav-item {
+  height: 33px;
+  padding: 0 10px;
+  gap: 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 450;
+  color: #b7b7c0;
+  letter-spacing: -0.005em;
+}
+
+.sidebar-nav .nav-item svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.sidebar-nav .nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.055);
+  color: #fff;
+}
+
+.sidebar-nav .nav-item.active {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font-weight: 550;
+}
+
+.sidebar-nav .nav-item.active svg {
+  opacity: 1;
+}
+
+.playlists-empty-hint {
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #5f5f69;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* ── Center stage ── */
+.content-stage {
+  padding: 0 24px 24px 24px;
+}
+
+/* ── Track table: # · Title · Album · Popularity · Time · More ── */
+.track-table-header,
+.table-row {
+  grid-template-columns: 32px minmax(0, 1fr) 178px 92px 52px 26px;
+  column-gap: 14px;
+}
+
+.track-table-header {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: rgba(10, 10, 11, 0.92);
+  backdrop-filter: blur(12px);
+}
+
+.track-table-header > span {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #5f5f69;
+}
+
+.table-row {
+  padding: 8px 12px;
+  border-radius: 8px;
+  min-height: 56px;
+}
+
+.table-row:hover {
+  background-color: rgba(255, 255, 255, 0.045);
+  transform: none;
+}
+
+.table-row:active {
+  transform: none;
+}
+
+.table-row.playing {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.row-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background-color: #17171b;
+  flex-shrink: 0;
+}
+
+.row-title-wrap {
+  gap: 12px;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #f4f4f6;
+  letter-spacing: -0.008em;
+}
+
+.table-row.playing .row-title {
+  color: #fff;
+}
+
+.row-artist,
+.row-album {
+  font-size: 12px;
+  color: #8b8b95;
+}
+
+.row-time {
+  font-size: 11.5px;
+  color: #7b7b85;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Popularity bars */
+.pop-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pop-bar {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: #2b2b31;
+  transition: background-color 160ms ease;
+}
+
+.pop-bar.filled {
+  background-color: #6f6f7a;
+}
+
+.table-row:hover .pop-bar.filled {
+  background-color: #e9e9ee;
+}
+
+.row-more {
+  opacity: 0;
+  color: #8b8b95;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.table-row:hover .row-more,
+.table-row.playing .row-more {
+  opacity: 1;
+}
+
+/* ── Now playing panel ── */
+.now-playing-panel {
+  width: 312px;
+  padding: 14px 16px 16px 16px;
+  gap: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.panel-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5f5f69;
+}
+
+.np-artwork-frame {
+  width: 100%;
+  max-width: 232px;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  align-self: center;
+}
+
+.np-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.np-subtitle {
+  font-size: 12px;
+  color: #8b8b95;
+}
+
+.np-spectrum-container {
+  height: 44px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+/* ── Queue ── */
+.queue-card {
+  min-height: 46px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  gap: 9px;
+}
+
+.queue-card:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.queue-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.queue-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #ececf0;
+}
+
+.queue-sub {
+  font-size: 11px;
+  color: #83838d;
+}
+
+.queue-dur {
+  font-size: 10.5px;
+  color: #6f6f79;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Dock ── */
+.player-dock {
+  height: 84px;
+  padding: 0 18px;
+  gap: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  background-color: rgba(10, 10, 11, 0.92);
+}
+
+.dock-track-title {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #f4f4f6;
+}
+
+.dock-track-artist {
+  font-size: 11px;
+  color: #82828c;
+}
+
+.dock-thumb-frame,
+.dock-thumb-img {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+}
+
+.dock-play-trigger {
+  width: 42px;
+  height: 42px;
+}
+
+.scrub-time {
+  font-size: 10.5px;
+  color: #7d7d87;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbars */
+.content-stage::-webkit-scrollbar,
+.sidebar::-webkit-scrollbar,
+.queue-items::-webkit-scrollbar {
+  width: 8px;
+}
+
+.content-stage::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb,
+.queue-items::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.09);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.content-stage::-webkit-scrollbar-thumb:hover,
+.sidebar::-webkit-scrollbar-thumb:hover,
+.queue-items::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.content-stage::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track,
+.queue-items::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Keyboard focus */
+:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* ── Hero banner: keep long SoundCloud titles on one line ── */
+.hero-title {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.hero-kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6c6c76;
+}
+
+.hero-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: #8b8b95;
+}
+
+.hero-art-wrapper {
+  flex-shrink: 0;
+  width: 168px;
+  height: 168px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+
+.hero-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.btn-hero-play span,
+.btn-hero-secondary span {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.filter-pills .pill {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 7px;
+}
+
+.filter-pills .pill.active {
+  background-color: #f4f4f6;
+  color: #0a0a0b;
+  font-weight: 600;
+}

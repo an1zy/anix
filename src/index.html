@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>anix</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="studio.css">
+</head>
+<body class="anix-studio">
+    <div id="app" class="window-shell">
+        <!-- Top Bar: brand · search · window controls -->
+        <header class="app-header" id="app-titlebar">
+            <div class="header-brand">
+                <span class="brand-text">anix<span class="brand-dot">.</span></span>
+            </div>
+
+            <div class="header-search">
+                <svg class="search-glass" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="search-input" placeholder="Search tracks, artists, albums…" spellcheck="false" autocomplete="off">
+                <button id="search-clear" class="search-clear-btn" hidden aria-label="Clear">&times;</button>
+            </div>
+
+            <div class="window-controls">
+                <button class="win-btn" id="win-min" aria-label="Minimize">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><line x1="2" y1="6" x2="10" y2="6"/></svg>
+                </button>
+                <button class="win-btn" id="win-max" aria-label="Maximize">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>
+                </button>
+                <button class="win-btn win-close" id="win-close" aria-label="Close">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Body: 3 Columns (Sidebar | Content | Now Playing) -->
+        <div class="workspace">
+            <!-- 1. LEFT SIDEBAR -->
+            <aside class="sidebar">
+                <div class="sidebar-section">
+                    <span class="section-label">Discover</span>
+                    <nav class="sidebar-nav">
+                        <button class="nav-item active" data-tab="for-you">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                            <span>For You</span>
+                        </button>
+                        <button class="nav-item" data-tab="explore" data-query="new electronic releases">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+                            <span>Explore</span>
+                        </button>
+                        <button class="nav-item" data-tab="radio" data-query="radio mix techno house">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48 0a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+                            <span>Radio</span>
+                        </button>
+                    </nav>
+                </div>
+
+                <div class="sidebar-section">
+                    <span class="section-label">Library</span>
+                    <nav class="sidebar-nav">
+                        <button class="nav-item" data-tab="recent">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <span>Recently Added</span>
+                        </button>
+                        <button class="nav-item" data-tab="artists" data-query="ambient electronic artists">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Artists</span>
+                        </button>
+                        <button class="nav-item" data-tab="albums" data-query="top albums electronic">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                            <span>Albums</span>
+                        </button>
+                        <button class="nav-item" data-tab="favorites" id="nav-favorites">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                            <span>Favorites</span>
+                        </button>
+                    </nav>
+                </div>
+
+                <div class="sidebar-section">
+                    <div class="section-header-row">
+                        <span class="section-label">Playlists</span>
+                        <button class="btn-new-playlist" id="btn-create-playlist" title="Create playlist" aria-label="Create playlist">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        </button>
+                    </div>
+                    <nav class="sidebar-nav" id="playlists-nav">
+                        <button class="nav-item playlist-preset" data-tab="playlist" data-query="heavy rotation club">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="18" y2="18"/></svg>
+                            <span>Heavy Rotation</span>
+                        </button>
+                        <button class="nav-item playlist-preset" data-tab="playlist" data-query="late night dark techno">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                            <span>Late Night Monolith</span>
+                        </button>
+                        <button class="nav-item playlist-preset" data-tab="playlist" data-query="minimal techno architecture">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                            <span>Minimal Architecture</span>
+                        </button>
+                        <div class="playlists-empty-hint" id="playlists-empty-hint">Press + to create</div>
+                    </nav>
+                </div>
+
+                <div class="sidebar-footer">
+                    <button class="nav-item btn-settings-nav" id="btn-open-settings" title="Settings">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        <span>Settings</span>
+                    </button>
+                </div>
+            </aside>
+
+            <!-- 2. CENTER CONTENT VIEWPORT -->
+            <main class="content-stage" id="content-stage">
+                <!-- Hero Album Banner -->
+                <section class="hero-album-card" id="hero-banner">
+                    <div class="hero-art-wrapper">
+                        <img id="hero-art" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23121212'/%3E%3Ccircle cx='100' cy='100' r='82' fill='%231a1a1a' stroke='%232a2a2a' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='64' fill='none' stroke='%23222222' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Ccircle cx='100' cy='100' r='46' fill='none' stroke='%23222222' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='28' fill='%232a2a2a' stroke='%23363636' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='8' fill='%23121212'/%3E/svg%3E" alt="" class="hero-art-img">
+                        <div class="hero-art-overlay"></div>
+                    </div>
+                    <div class="hero-details">
+                        <span class="hero-kicker" id="hero-kicker">Featured album</span>
+                        <div class="hero-title" id="hero-title" role="heading" aria-level="1">Echoes of Steel</div>
+                        <div class="hero-meta" id="hero-meta">
+                            <span id="hero-artist">Kaelen Voss</span>
+                            <span class="meta-hairline" aria-hidden="true"></span>
+                            <span id="hero-year">2026</span>
+                            <span class="meta-hairline" aria-hidden="true"></span>
+                            <span id="hero-track-count">30 tracks</span>
+                            <span class="meta-hairline" aria-hidden="true"></span>
+                            <span id="hero-duration">113 min</span>
+                        </div>
+                        <div class="hero-actions">
+                            <button class="btn-hero-play" id="btn-hero-play">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                                <span>Play Album</span>
+                            </button>
+                            <button class="btn-hero-secondary" id="btn-hero-shuffle">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                                <span>Shuffle</span>
+                            </button>
+                            <button class="btn-hero-icon" id="btn-hero-bookmark" title="Save album" aria-label="Save album">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Filter Chips Row -->
+                <div class="filter-bar">
+                    <div class="filter-pills">
+                        <button class="pill active" data-filter="all">All Tracks</button>
+                        <button class="pill" data-filter="lossless">Lossless Masters</button>
+                        <button class="pill" data-filter="recent">Recently Added</button>
+                        <button class="pill" data-filter="popular">Most Played</button>
+                    </div>
+                    <span class="track-summary" id="tracks-counter">0 tracks</span>
+                </div>
+
+                <!-- Track Table Header -->
+                <div class="track-table-header">
+                    <span class="th-num">#</span>
+                    <span class="th-title">Title</span>
+                    <span class="th-album">Album</span>
+                    <span class="th-popularity">Popularity</span>
+                    <span class="th-time">Time</span>
+                    <span class="th-menu" aria-hidden="true"></span>
+                </div>
+
+                <!-- Track Table Container -->
+                <div class="track-table-viewport" id="track-viewport">
+                    <div class="track-table-spacer" id="track-spacer"></div>
+                    <div class="track-table" id="tracks-table"></div>
+                </div>
+            </main>
+
+            <!-- 3. RIGHT "NOW PLAYING" PANEL -->
+            <aside class="now-playing-panel" id="now-playing-panel">
+                <div class="panel-header">
+                    <span class="panel-label">Now Playing</span>
+                    <button class="btn-panel-info" id="btn-expand-now-playing" title="Expand player" aria-label="Expand">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                    </button>
+                </div>
+
+                <div class="np-artwork-frame" id="np-artwork-trigger">
+                    <img id="np-artwork" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23121212'/%3E%3Ccircle cx='100' cy='100' r='82' fill='%231a1a1a' stroke='%232a2a2a' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='64' fill='none' stroke='%23222222' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Ccircle cx='100' cy='100' r='46' fill='none' stroke='%23222222' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='28' fill='%232a2a2a' stroke='%23363636' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='8' fill='%23121212'/%3E/svg%3E" alt="" class="np-artwork-img">
+                </div>
+
+                <div class="np-meta">
+                    <h2 class="np-title" id="np-title">Silent Horizon</h2>
+                    <p class="np-subtitle" id="np-artist">Kaelen Voss, Echoes of Steel</p>
+                </div>
+
+                <div class="np-spectrum-container">
+                    <canvas id="visualizer-canvas" class="np-canvas" width="300" height="44" aria-hidden="true"></canvas>
+                </div>
+
+                <div class="queue-section">
+                    <div class="queue-section-header">
+                        <span class="queue-heading">Playing Next</span>
+                        <button class="btn-queue-shuffle" id="btn-queue-shuffle">Shuffle</button>
+                    </div>
+                    <div class="queue-items" id="queue-items"></div>
+                </div>
+            </aside>
+        </div>
+
+        <!-- 4. BOTTOM PLAYER DOCK -->
+        <footer class="player-dock" id="player-dock">
+            <div class="dock-left" id="dock-left-trigger" title="Open Now Playing" role="button" tabindex="0">
+                <div class="dock-thumb-frame">
+                    <img id="dock-art" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23121212'/%3E%3Ccircle cx='100' cy='100' r='82' fill='%231a1a1a' stroke='%232a2a2a' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='64' fill='none' stroke='%23222222' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Ccircle cx='100' cy='100' r='46' fill='none' stroke='%23222222' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='28' fill='%232a2a2a' stroke='%23363636' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='8' fill='%23121212'/%3E/svg%3E" alt="" class="dock-thumb-img">
+                </div>
+                <div class="dock-track-info">
+                    <span class="dock-track-title" id="dock-title">Silent Horizon</span>
+                    <span class="dock-track-artist" id="dock-artist">Kaelen Voss</span>
+                </div>
+                <button class="btn-heart" id="btn-like" title="Favorite (L)" aria-label="Add to favorites">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                </button>
+            </div>
+
+            <div class="dock-center">
+                <div class="transport-controls">
+                    <button class="btn-transport" id="btn-shuffle" title="Shuffle (S)" aria-label="Shuffle">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                    </button>
+                    <button class="btn-transport" id="btn-prev" title="Previous (Left arrow)" aria-label="Previous">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.5"/></svg>
+                    </button>
+                    <button class="dock-play-trigger" id="btn-play" title="Play / Pause (Space)" aria-label="Play">
+                        <svg class="icon-play" aria-hidden="true" viewBox="0 0 24 24"><polygon fill="#0A0A0A" points="7 4 19 12 7 20 7 4"/></svg>
+                        <svg class="icon-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" fill="#0A0A0A"/><rect x="14" y="4" width="4" height="16" fill="#0A0A0A"/></svg>
+                    </button>
+                    <button class="btn-transport" id="btn-next" title="Next (Right arrow)" aria-label="Next">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"/></svg>
+                    </button>
+                    <button class="btn-transport" id="btn-loop" title="Repeat: off / all / one (R)" aria-label="Repeat">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                        <span class="loop-badge" id="loop-badge" hidden>1</span>
+                    </button>
+                </div>
+
+                <div class="scrub-container">
+                    <span class="scrub-time mono" id="time-current">0:00</span>
+                    <div class="scrub-track-wrapper">
+                        <div class="scrub-bg-bar" id="seek-track">
+                            <div class="scrub-fill-bar" id="seek-fill"></div>
+                        </div>
+                        <input type="range" class="scrub-slider" id="seek-bar" min="0" max="1000" value="0" step="1" aria-label="Track position">
+                    </div>
+                    <span class="scrub-time mono" id="time-remaining">-0:00</span>
+                </div>
+            </div>
+
+            <div class="dock-right">
+                <button class="btn-dock-aux" id="btn-lyrics-toggle" title="Lyrics" aria-label="Lyrics">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </button>
+                <button class="btn-dock-aux" id="btn-sleep-timer" title="Sleep timer" aria-label="Sleep timer">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span class="sleep-badge" id="sleep-badge" hidden></span>
+                </button>
+                <button class="btn-dock-aux" id="btn-devices" title="AirPlay / devices" aria-label="AirPlay">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><polygon points="12 15 17 21 7 21 12 15"/></svg>
+                </button>
+                <div class="volume-cluster">
+                    <button class="btn-dock-aux" id="btn-mute" title="Mute (M)" aria-label="Volume">
+                        <svg class="vol-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                    </button>
+                    <div class="volume-slider-wrapper">
+                        <div class="volume-bg-bar">
+                            <div class="volume-fill-bar" id="vol-fill"></div>
+                        </div>
+                        <input type="range" class="volume-slider" id="volume-bar" min="0" max="100" value="80" step="1" aria-label="Volume">
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 5. FULLSCREEN NOW PLAYING OVERLAY -->
+    <div class="now-playing-modal" id="now-playing-modal" aria-hidden="true" hidden style="display: none;">
+        <div class="ambient-backdrop-stage" id="ambient-backdrop-stage">
+            <div class="ambient-light-blob blob-1" id="ambient-blob-1"></div>
+            <div class="ambient-light-blob blob-2" id="ambient-blob-2"></div>
+            <div class="ambient-light-blob blob-3" id="ambient-blob-3"></div>
+            <div class="ambient-blur-overlay"></div>
+        </div>
+
+        <div class="modal-content" id="modal-content">
+            <div class="modal-header">
+                <button class="btn-modal-close" id="btn-modal-close" title="Collapse" aria-label="Collapse">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <span class="modal-header-title">Now Playing</span>
+                <div class="modal-header-actions">
+                    <button class="btn-modal-action" id="btn-modal-lyrics-toggle" title="Lyrics" aria-label="Lyrics">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="modal-split-layout" id="modal-split-layout">
+                <div class="modal-player-pane">
+                    <div class="modal-artwork-box">
+                        <img id="modal-art" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23121212'/%3E/svg%3E" alt="Album artwork" class="modal-art-img">
+                    </div>
+
+                    <div class="modal-meta-row">
+                        <div class="modal-track-info">
+                            <h2 class="modal-title" id="modal-title">Silent Horizon</h2>
+                            <p class="modal-artist" id="modal-artist">Kaelen Voss</p>
+                        </div>
+                        <button class="btn-heart modal-heart" id="modal-btn-like" aria-label="Favorite">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="modal-scrub-row">
+                        <div class="scrub-track-wrapper modal-scrub-wrap">
+                            <div class="scrub-bg-bar">
+                                <div class="scrub-fill-bar" id="modal-seek-fill"></div>
+                            </div>
+                            <input type="range" class="scrub-slider" id="modal-seek-bar" min="0" max="1000" value="0" step="1">
+                        </div>
+                        <div class="modal-time-row">
+                            <span class="mono" id="modal-time-current">0:00</span>
+                            <span class="mono" id="modal-time-remaining">-0:00</span>
+                        </div>
+                    </div>
+
+                    <div class="modal-controls-row">
+                        <button class="btn-transport" id="modal-btn-shuffle" aria-label="Shuffle">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                        </button>
+                        <button class="btn-transport modal-big-btn" id="modal-btn-prev" aria-label="Previous">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.5"/></svg>
+                        </button>
+                        <button class="modal-play-trigger" id="modal-btn-play" aria-label="Play">
+                            <svg class="icon-play" aria-hidden="true" viewBox="0 0 24 24"><polygon fill="#0A0A0A" points="7 4 19 12 7 20 7 4"/></svg>
+                            <svg class="icon-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" fill="#0A0A0A"/><rect x="14" y="4" width="4" height="16" fill="#0A0A0A"/></svg>
+                        </button>
+                        <button class="btn-transport modal-big-btn" id="modal-btn-next" aria-label="Next">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"/></svg>
+                        </button>
+                        <button class="btn-transport" id="modal-btn-loop" aria-label="Repeat">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="modal-lyrics-pane" id="modal-lyrics-pane" hidden style="display: none;">
+                    <div class="modal-lyrics-container" id="modal-lyrics-container">
+                        <div class="modal-lyrics-empty" id="modal-lyrics-status">Loading lyrics…</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. SYNCHRONIZED LYRICS OVERLAY -->
+    <div class="lyrics-view" id="lyrics-view" hidden style="display: none;">
+        <div class="lyrics-card">
+            <div class="lyrics-header">
+                <div class="lyrics-meta">
+                    <img id="lyrics-art" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' fill='%231f1f23'/%3E%3C/svg%3E" alt="" class="lyrics-thumb">
+                    <div class="lyrics-info">
+                        <span class="lyrics-track-title" id="lyrics-track-title">Silent Horizon</span>
+                        <span class="lyrics-track-artist" id="lyrics-track-artist">Kaelen Voss</span>
+                    </div>
+                </div>
+                <button class="btn-lyrics-close" id="btn-lyrics-close" title="Close lyrics" aria-label="Close">&times;</button>
+            </div>
+            <div class="lyrics-container" id="lyrics-container"></div>
+        </div>
+    </div>
+
+    <!-- 7. CONTEXT MENU FOR TRACKS -->
+    <div class="context-menu" id="track-context-menu" hidden style="display: none;">
+        <button class="context-item" data-action="find-similar">Find similar</button>
+        <button class="context-item" data-action="play-next">Play next</button>
+        <button class="context-item" data-action="add-queue">Add to queue</button>
+        <button class="context-item" data-action="favorite">Add to favorites</button>
+        <button class="context-item" data-action="add-playlist">Add to playlist…</button>
+        <button class="context-item" data-action="copy-link">Copy link</button>
+    </div>
+
+    <!-- 8. SLEEP TIMER MENU -->
+    <div class="sleep-menu" id="sleep-menu" hidden style="display: none;">
+        <div class="sleep-menu-title">Sleep timer</div>
+        <button class="sleep-option" data-mins="15">15 minutes</button>
+        <button class="sleep-option" data-mins="30">30 minutes</button>
+        <button class="sleep-option" data-mins="60">60 minutes</button>
+        <button class="sleep-option" data-mins="end-track">End of track</button>
+        <button class="sleep-option sleep-cancel" data-mins="0">Turn off timer</button>
+    </div>
+
+    <!-- 9. SETTINGS MODAL -->
+    <div class="settings-modal" id="settings-modal" hidden style="display: none;">
+        <div class="settings-card">
+            <div class="settings-header">
+                <div class="settings-title-group">
+                    <h2 class="settings-title">Settings</h2>
+                    <span class="settings-subtitle">ANIX Studio</span>
+                </div>
+                <button class="btn-settings-close" id="btn-settings-close" title="Close" aria-label="Close">&times;</button>
+            </div>
+            <div class="settings-body">
+                <div class="settings-section">
+                    <div class="settings-section-header">
+                        <span class="settings-section-title">Network</span>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Anti-block route</span>
+                            <span class="settings-row-desc">SoundCloud traffic is tunnelled through a local proxy when one is detected</span>
+                        </div>
+                        <div class="settings-status-pill">
+                            <span class="pulse-indicator"></span>
+                            <span>Route active</span>
+                        </div>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Custom proxy</span>
+                            <span class="settings-row-desc">HTTP proxy address, e.g. http://127.0.0.1:10809. Leave empty for direct</span>
+                        </div>
+                        <div class="settings-input-group">
+                            <input type="text" id="settings-proxy-input" class="settings-input" placeholder="http://127.0.0.1:10809">
+                            <button class="settings-btn" id="btn-save-proxy">Apply</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <div class="settings-section-header">
+                        <span class="settings-section-title">Audio</span>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Stream quality</span>
+                            <span class="settings-row-desc">Preferred SoundCloud transcoding profile</span>
+                        </div>
+                        <div class="settings-select-wrapper">
+                            <select id="settings-audio-quality" class="settings-select">
+                                <option value="lossless">AAC 160k (master)</option>
+                                <option value="hq" selected>AAC 96k (high)</option>
+                                <option value="standard">Auto ABR</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <div class="settings-section-header">
+                        <span class="settings-section-title">Appearance</span>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Theme</span>
+                            <span class="settings-row-desc">Palette, accents and interface glow</span>
+                        </div>
+                        <div class="settings-select-wrapper">
+                            <select id="settings-theme-select" class="settings-select">
+                                <option value="monolith" selected>Monolith (Apple Dark)</option>
+                                <option value="midnight">Midnight Indigo</option>
+                                <option value="cyberpunk">Cyberpunk (Neon)</option>
+                                <option value="emerald">Emerald Glass</option>
+                                <option value="amethyst">Amethyst</option>
+                                <option value="custom">Custom…</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="custom-theme-box" id="custom-theme-box" hidden style="display: none;">
+                        <div class="custom-theme-grid">
+                            <div class="custom-theme-item">
+                                <label for="theme-custom-accent" class="custom-theme-label">Accent</label>
+                                <div class="color-picker-wrap">
+                                    <input type="color" id="theme-custom-accent" class="color-picker-input" value="#6366f1">
+                                    <span class="color-picker-val" id="theme-custom-accent-val">#6366f1</span>
+                                </div>
+                            </div>
+                            <div class="custom-theme-item">
+                                <label for="theme-custom-bg" class="custom-theme-label">Background</label>
+                                <div class="color-picker-wrap">
+                                    <input type="color" id="theme-custom-bg" class="color-picker-input" value="#0a0a0a">
+                                    <span class="color-picker-val" id="theme-custom-bg-val">#0a0a0a</span>
+                                </div>
+                            </div>
+                            <div class="custom-theme-item custom-theme-full">
+                                <div class="custom-theme-row">
+                                    <label for="theme-custom-blur" class="custom-theme-label">Glass blur</label>
+                                    <span class="color-picker-val" id="theme-custom-blur-val">32px</span>
+                                </div>
+                                <input type="range" id="theme-custom-blur" class="range-slider" min="12" max="48" value="32" step="2">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Discord Rich Presence</span>
+                            <span class="settings-row-desc">Show the current track in your Discord status</span>
+                        </div>
+                        <label class="settings-switch">
+                            <input type="checkbox" id="settings-rpc-toggle" checked>
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <div class="settings-section-header">
+                        <span class="settings-section-title">SoundCloud library</span>
+                    </div>
+                    <div class="settings-row-stacked">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Import likes and playlists</span>
+                            <span class="settings-row-desc">Profile link (soundcloud.com/username), nickname or playlist URL:</span>
+                        </div>
+                        <div class="import-sc-bar">
+                            <input type="text" id="settings-sc-input" class="settings-text-input" placeholder="e.g. soundcloud.com/your-profile">
+                            <button type="button" id="btn-import-sc" class="btn-import-action">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                Import
+                            </button>
+                        </div>
+                        <div id="sc-import-status" class="settings-import-status" hidden style="display: none;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 10. CREATE PLAYLIST MODAL -->
+    <div class="modal-dialog-overlay" id="modal-create-playlist" hidden style="display: none;">
+        <div class="modal-dialog-card">
+            <div class="modal-dialog-header">
+                <span class="modal-dialog-title">New playlist</span>
+                <button class="btn-dialog-close" id="btn-create-playlist-close" title="Close">&times;</button>
+            </div>
+            <div class="create-playlist-body">
+                <div class="playlist-cover-picker">
+                    <div class="playlist-cover-preview" id="playlist-cover-preview">
+                        <img id="playlist-preview-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="" hidden style="display: none;">
+                        <div class="playlist-cover-placeholder" id="playlist-preview-placeholder">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                            <span>Cover</span>
+                        </div>
+                    </div>
+                    <div class="playlist-cover-actions">
+                        <button type="button" class="btn-pill-upload" id="btn-upload-playlist-cover">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            Upload image
+                        </button>
+                        <input type="file" id="playlist-cover-file" accept="image/*" style="display: none;">
+                        <input type="text" id="playlist-cover-url-input" class="dialog-input-sub" placeholder="Or paste an image URL…">
+                        <div class="preset-covers-row" id="preset-covers-row">
+                            <button type="button" class="preset-cover" data-bg="linear-gradient(135deg, #4f46e5, #ec4899)"></button>
+                            <button type="button" class="preset-cover" data-bg="linear-gradient(135deg, #0ea5e9, #6366f1)"></button>
+                            <button type="button" class="preset-cover" data-bg="linear-gradient(135deg, #10b981, #06b6d4)"></button>
+                            <button type="button" class="preset-cover" data-bg="linear-gradient(135deg, #f43f5e, #fb923c)"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dialog-field">
+                    <label for="new-playlist-title" class="dialog-label">Playlist name</label>
+                    <input type="text" id="new-playlist-title" class="dialog-input" placeholder="e.g. Late night drive" maxlength="60" required>
+                </div>
+
+                <div class="dialog-field">
+                    <label for="new-playlist-desc" class="dialog-label">Description</label>
+                    <input type="text" id="new-playlist-desc" class="dialog-input" placeholder="Optional" maxlength="150">
+                </div>
+            </div>
+            <div class="modal-dialog-footer">
+                <button type="button" class="btn-dialog-cancel" id="btn-create-playlist-cancel">Cancel</button>
+                <button type="button" class="btn-dialog-confirm" id="btn-create-playlist-confirm">Create playlist</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 11. ADD TRACK TO PLAYLIST MODAL -->
+    <div class="modal-dialog-overlay" id="modal-add-to-playlist" hidden style="display: none;">
+        <div class="modal-dialog-card">
+            <div class="modal-dialog-header">
+                <span class="modal-dialog-title">Add to playlist</span>
+                <button class="btn-dialog-close" id="btn-add-playlist-close" title="Close">&times;</button>
+            </div>
+            <div class="add-playlist-body">
+                <p class="dialog-subtext" id="add-playlist-track-name">Choose a playlist:</p>
+                <div class="dialog-playlists-list" id="dialog-playlists-list"></div>
+            </div>
+            <div class="modal-dialog-footer">
+                <button type="button" class="btn-dialog-cancel" id="btn-add-playlist-cancel">Cancel</button>
+                <button type="button" class="btn-dialog-new" id="btn-add-playlist-create-new">+ New playlist</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="audio-engine" preload="auto"></audio>
+    <div class="toast" id="toast"></div>
+
+    <script id="tauri-shim">
+    (function () {
+        // Tauri v2 injects window.__TAURI__ asynchronously; expose a tiny invoke
+        // shim that app.js can fall back to while the API is still booting.
+        window.__TAXI__ = window.__TAXI__ || {};
+        const ready = () => window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+        window.__TAXI__.invoke = async function (cmd, args = {}) {
+            for (let i = 0; i < 400; i++) {
+                if (ready()) return window.__TAURI__.core.invoke(cmd, args);
+                await new Promise((r) => setTimeout(r, 25));
+            }
+            throw new Error('Tauri API unavailable');
+        };
+    })();
+    </script>
+    <script src="hls.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# build output is redirected to E:\anix_target
+target/
+src-tauri/target/
+.rustc_info.json
+*.log
+.tmp/
+_legacy/
+node_modules/
+cache/
+anix_webview/
+*.pdb
+*.ilk

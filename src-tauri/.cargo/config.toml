@@ -1,0 +1,7 @@
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = ["-C", "linker=rust-lld"]
+
+[build]
+rustc-wrapper = "E:/anix/src-tauri/rustc_wrapper.exe"
+rustflags = ["-C", "linker=rust-lld"]
