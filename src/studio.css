@@ -1085,3 +1085,23 @@ body.anix-studio .table-row * ,
 body.anix-studio .queue-card * {
   cursor: pointer;
 }
+
+/* ── Live lyric line in the Now Playing panel ── */
+.np-lyric {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b6b6c1;
+  min-height: 17px;
+  max-height: 34px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.np-lyric.visible {
+  opacity: 1;
+}

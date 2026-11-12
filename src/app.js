@@ -20,6 +20,68 @@ const state = {
 };
 
 // Fallback Brutalist Monolith Disc SVG Data URI
+function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+const generatedCoverCache = new Map();
+
+/// Tracks without cover art get a deterministic geometric sleeve derived from
+/// their title/artist, so the whole UI and the Discord card always have an image.
+function generatedCover(track) {
+    const title = String((track && track.title) || '');
+    const artist = String((track && track.artist) || '');
+    const key = title + '|' + artist + '|' + ((track && track.id) || '');
+    if (generatedCoverCache.has(key)) return generatedCoverCache.get(key);
+
+    const h = hashString(key);
+    const hue = h % 360;
+    const hue2 = (hue + 25 + ((h >> 9) % 90)) % 360;
+    const firstChar = Array.from(title.trim())[0];
+    const letter = firstChar && /[\p{L}\p{N}]/u.test(firstChar) ? firstChar.toUpperCase() : '';
+    const variant = h % 3;
+
+    const shapes = [
+        '<circle cx="150" cy="52" r="62" fill="hsla(' + hue2 + ',45%,60%,0.20)"/>' +
+            '<circle cx="46" cy="168" r="86" fill="hsla(' + hue + ',40%,55%,0.14)"/>',
+        '<rect x="104" y="-30" width="96" height="260" rx="10" fill="hsla(' + hue2 + ',42%,58%,0.16)" transform="rotate(18 152 100)"/>' +
+            '<circle cx="52" cy="60" r="46" fill="hsla(' + hue + ',40%,58%,0.13)"/>',
+        '<circle cx="100" cy="100" r="76" fill="none" stroke="hsla(' + hue2 + ',38%,60%,0.28)" stroke-width="1.5"/>' +
+            '<circle cx="100" cy="100" r="52" fill="none" stroke="hsla(' + hue + ',36%,60%,0.20)" stroke-width="1.5"/>' +
+            '<circle cx="100" cy="100" r="28" fill="hsla(' + hue + ',42%,58%,0.18)"/>',
+    ][variant];
+
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">' +
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="hsl(' + hue + ',32%,17%)"/>' +
+        '<stop offset="1" stop-color="hsl(' + hue2 + ',28%,9%)"/>' +
+        '</linearGradient></defs>' +
+        '<rect width="200" height="200" fill="url(#g)"/>' +
+        shapes +
+        (letter
+            ? '<text x="100" y="126" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="76" font-weight="700" fill="rgba(255,255,255,0.26)">' +
+              letter.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+              '</text>'
+            : '') +
+        '</svg>';
+
+    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    if (generatedCoverCache.size > 400) generatedCoverCache.clear();
+    generatedCoverCache.set(key, url);
+    return url;
+}
+
+function coverUrl(track) {
+    if (track && track.artwork) return track.artwork;
+    return generatedCover(track || {});
+}
+
 const FALLBACK_ART = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23121212'/%3E%3Ccircle cx='100' cy='100' r='82' fill='%231a1a1a' stroke='%232a2a2a' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='64' fill='none' stroke='%23222222' stroke-width='1.5' stroke-dasharray='4 3'/%3E%3Ccircle cx='100' cy='100' r='46' fill='none' stroke='%23222222' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='28' fill='%232a2a2a' stroke='%23363636' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='8' fill='%23121212'/%3E/svg%3E";
 
 // Tauri v2 invoke wrapper.
@@ -413,17 +475,17 @@ function updateHeroBanner(title, artist, tracks, kickerText, customArt = null) {
         const preview = tracks[0];
         if (npTitle) npTitle.textContent = preview.title || 'Unknown track';
         if (npArtist) npArtist.textContent = `${preview.artist || 'Unknown artist'}, ${preview.album || 'SoundCloud'}`;
-        if (npArtwork) npArtwork.src = preview.artwork || FALLBACK_ART;
+        if (npArtwork) npArtwork.src = coverUrl(preview);
         if (dockTitle) dockTitle.textContent = preview.title || 'Unknown track';
         if (dockArtist) dockArtist.textContent = preview.artist || 'Unknown artist';
-        if (dockArt) dockArt.src = preview.artwork || FALLBACK_ART;
+        if (dockArt) dockArt.src = coverUrl(preview);
         if (timeRemaining) timeRemaining.textContent = `-${preview.duration_fmt || '0:00'}`;
     }
 
     const totalSec = tracks.reduce((acc, t) => acc + Math.floor((t.duration_ms || 0) / 1000), 0);
     heroDuration.textContent = `${Math.max(1, Math.round(totalSec / 60))} min`;
 
-    const firstArt = tracks.find(t => t.artwork)?.artwork || FALLBACK_ART;
+    const firstArt = coverUrl(tracks.find(t => t.artwork) || tracks[0] || {});
     heroArt.src = customArt || firstArt;
     tracksCounter.textContent = pluralTracks(tracks.length);
 
@@ -459,7 +521,7 @@ function createTrackRow(t, idx, queryHighlight = '') {
     row.innerHTML = `
         ${numDisplay}
         <div class="row-title-wrap">
-            <img src="${t.artwork || FALLBACK_ART}" class="row-thumb" alt="" loading="lazy" width="48" height="48" decoding="async">
+            <img src="${coverUrl(t)}" class="row-thumb" alt="" loading="lazy" width="48" height="48" decoding="async">
             <div class="row-text">
                 <span class="row-title" title="${escapeHtml(t.title)}">${titleHtml}</span>
                 <span class="row-artist" title="${escapeHtml(t.artist)}">${artistHtml}</span>
@@ -587,7 +649,7 @@ function renderQueuePanel() {
 
         card.innerHTML = `
             <span class="queue-drag-handle" title="Drag to reorder" aria-hidden="true">&#8942;</span>
-            <img src="${t.artwork || FALLBACK_ART}" class="queue-thumb" alt="Cover" loading="lazy">
+            <img src="${coverUrl(t)}" class="queue-thumb" alt="Cover" loading="lazy">
             <div class="queue-details">
                 <span class="queue-name" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
                 <span class="queue-sub" title="${escapeHtml(t.artist)}">${escapeHtml(t.artist)}</span>
@@ -659,7 +721,7 @@ async function playTrack(index) {
     // Update Dock
     dockTitle.textContent = track.title;
     dockArtist.textContent = track.artist;
-    dockArt.src = track.artwork || FALLBACK_ART;
+    dockArt.src = coverUrl(track);
     updateMediaSession(track);
     if (typeof loadLyricsForCurrentTrack === 'function') {
         const lyricsView = document.getElementById('lyrics-view');
@@ -671,7 +733,7 @@ async function playTrack(index) {
     // Update Right Panel
     npTitle.textContent = track.title;
     npArtist.textContent = `${track.artist}, ${track.album || 'SoundCloud'}`;
-    npArtwork.src = track.artwork || FALLBACK_ART;
+    npArtwork.src = coverUrl(track);
 
     // Update Fullscreen Modal
     const modalTitle = document.getElementById('modal-title');
@@ -686,8 +748,8 @@ async function playTrack(index) {
 
     if (modalTitle) modalTitle.textContent = track.title;
     if (modalArtist) modalArtist.textContent = track.artist;
-    if (modalArt) modalArt.src = track.artwork || FALLBACK_ART;
-    if (modalBackdropArt) modalBackdropArt.style.backgroundImage = `url("${track.artwork || FALLBACK_ART}")`;
+    if (modalArt) modalArt.src = coverUrl(track);
+    if (modalBackdropArt) modalBackdropArt.style.backgroundImage = `url("${coverUrl(track)}")`;
     if (modalBtnLike) modalBtnLike.classList.toggle('active', state.likedTrackIds.has(track.id));
     if (modalTimeCurrent) modalTimeCurrent.textContent = '0:00';
     if (modalTimeRemaining) modalTimeRemaining.textContent = `-${track.duration_fmt || '0:00'}`;
@@ -704,6 +766,9 @@ async function playTrack(index) {
     timeRemaining.textContent = `-${track.duration_fmt || '0:00'}`;
 
     showToast(`Playing: ${track.title}`);
+
+    // Lyrics for the side panel / Discord-less UI, fetched in the background.
+    prefetchLyrics(track);
 
     // Update table highlights
     renderTrackTable(state.queue);
@@ -1427,6 +1492,7 @@ npArtworkTrigger.addEventListener('click', () => {
 
 // Audio progress events
 audio.addEventListener('timeupdate', () => {
+    updateNowPlayingLyric();
     if (!isNaN(audio.duration) && audio.duration > 0) {
         const pct = (audio.currentTime / audio.duration) * 100;
         seekFill.style.width = `${pct}%`;
@@ -1533,7 +1599,7 @@ function updateMediaSession(track) {
             artist: track.artist || 'Unknown Artist',
             album: track.album || 'SoundCloud Release',
             artwork: [
-                { src: track.artwork || FALLBACK_ART, sizes: '512x512', type: 'image/jpeg' }
+                { src: coverUrl(track), sizes: '512x512', type: 'image/jpeg' }
             ]
         });
     } catch {}
@@ -2016,21 +2082,19 @@ async function loadModalLyricsForTrack(track) {
     modalLyricsList = [];
     modalActiveLyricIdx = -1;
 
-    let lrcText = null;
-    let plainText = null;
-    try {
-        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null, track_id: track.id || null });
-        if (res && res.found) {
-            lrcText = res.lrc || null;
-            plainText = res.plain || null;
-        }
-    } catch (err) {
-        console.warn('Modal lyrics fetch note:', err);
+    let cached = lyricCache.get(track.id);
+    if (!cached) {
+        await prefetchLyrics(track);
+        cached = lyricCache.get(track.id) || { items: [], kind: 'missing' };
     }
 
-    modalLyricsList = lrcText ? parseLRC(lrcText) : parsePlainLyrics(plainText);
+    const duration = (track.duration_ms || 0) / 1000 || 180;
+    modalLyricsList = cached.items && cached.items.length ? cached.items : [];
+    if (!modalLyricsList.length && cached.plain) {
+        modalLyricsList = autosyncLyrics(parsePlainLyrics(cached.plain), duration);
+    }
     renderModalLyrics();
-    renderLyricsStatus(lrcText ? 'synced' : (plainText ? 'plain' : 'missing'));
+    renderLyricsStatus(modalLyricsList.length ? (cached.kind || 'estimated') : 'missing');
 }
 
 function renderModalLyrics() {
@@ -2157,6 +2221,23 @@ const lyricsContainer = document.getElementById('lyrics-container');
 state.lyrics = [];
 let activeLyricIdx = -1;
 
+/// Plain text has no timings. Spread the lines over the track length
+/// proportionally to their length so the highlight actually moves.
+function autosyncLyrics(items, durationSec) {
+    if (!items || !items.length) return [];
+    if (items[0].time != null) return items;
+    const duration = Math.max(20, Number(durationSec) || 180);
+    const weights = items.map((item) => Math.max(6, (item.text || '').length));
+    const total = weights.reduce((a, b) => a + b, 0) || 1;
+    const usable = Math.max(6, duration - 3);
+    let cursor = 0.7;
+    return items.map((item, idx) => {
+        const at = cursor;
+        cursor += (weights[idx] / total) * usable;
+        return { time: at, text: item.text, estimated: true };
+    });
+}
+
 function parsePlainLyrics(rawText) {
     if (!rawText) return [];
     return rawText
@@ -2228,17 +2309,15 @@ async function loadLyricsForCurrentTrack() {
         `;
     }
 
-    let lrcText = null;
-    let plainText = null;
-    try {
-        const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null, track_id: track.id || null });
-        if (res && res.found) {
-            lrcText = res.lrc || null;
-            plainText = res.plain || null;
-        }
-    } catch {}
-
-    state.lyrics = lrcText ? parseLRC(lrcText) : parsePlainLyrics(plainText);
+    let cached = lyricCache.get(track.id);
+    if (!cached) {
+        await prefetchLyrics(track);
+        cached = lyricCache.get(track.id) || { items: [], kind: 'missing' };
+    }
+    const duration = (track.duration_ms || 0) / 1000 || 180;
+    state.lyrics = cached.items && cached.items.length
+        ? cached.items
+        : autosyncLyrics(parsePlainLyrics(cached.plain), duration);
     renderLyricsList();
 }
 
@@ -3437,6 +3516,63 @@ try {
     lyricOffsets = {};
 }
 
+const lyricCache = new Map();
+
+async function prefetchLyrics(track) {
+    if (!track || !track.id || lyricCache.has(track.id)) return;
+    lyricCache.set(track.id, { items: [], kind: 'loading' });
+    try {
+        const res = await invoke('get_track_lyrics', {
+            title: track.title,
+            artist: track.artist,
+            file_path: null,
+            track_id: track.id || null,
+        });
+        if (!res || !res.found) {
+            lyricCache.set(track.id, { items: [], kind: 'missing' });
+            return;
+        }
+        const duration = (track.duration_ms || 0) / 1000 || 180;
+        const items = res.lrc ? parseLRC(res.lrc) : autosyncLyrics(parsePlainLyrics(res.plain), duration);
+        lyricCache.set(track.id, {
+            items,
+            kind: res.lrc ? 'synced' : 'estimated',
+            plain: res.plain || null,
+            lrc: res.lrc || null,
+        });
+        updateNowPlayingLyric();
+    } catch {
+        lyricCache.set(track.id, { items: [], kind: 'missing' });
+    }
+}
+
+function updateNowPlayingLyric() {
+    const el = document.getElementById('np-lyric');
+    if (!el) return;
+    const track = state.currentTrack;
+    const cached = track && lyricCache.get(track.id);
+    if (!cached || !cached.items || !cached.items.length) {
+        el.textContent = '';
+        el.classList.remove('visible');
+        return;
+    }
+    const now = (audio.currentTime || 0) + lyricOffsetForCurrent();
+    let idx = -1;
+    for (let i = 0; i < cached.items.length; i++) {
+        const item = cached.items[i];
+        if (item.time == null) continue;
+        if (item.time <= now) idx = i;
+        else break;
+    }
+    if (idx < 0) {
+        el.textContent = '';
+        el.classList.remove('visible');
+        return;
+    }
+    el.textContent = cached.items[idx].text;
+    el.classList.add('visible');
+}
+
 function lyricOffsetForCurrent() {
     const id = state.currentTrack && state.currentTrack.id;
     if (!id) return 0;
@@ -3458,6 +3594,9 @@ function renderLyricsStatus(kind) {
         if (kind === 'synced') {
             chip.textContent = 'Synced';
             chip.classList.add('synced');
+        } else if (kind === 'estimated') {
+            chip.textContent = 'Auto-synced (estimated)';
+            chip.classList.add('plain');
         } else if (kind === 'plain') {
             chip.textContent = 'Plain text · not synced';
             chip.classList.add('plain');
@@ -3469,7 +3608,7 @@ function renderLyricsStatus(kind) {
         }
     }
     if (offsetBox) {
-        const show = kind === 'synced';
+        const show = kind === 'synced' || kind === 'estimated';
         offsetBox.hidden = !show;
         offsetBox.style.display = show ? 'flex' : 'none';
     }
