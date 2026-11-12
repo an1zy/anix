@@ -18,7 +18,8 @@ const FALLBACK_CLIENT_IDS: &[&str] = &[
 const PROXY_CANDIDATES: &[u16] = &[10809, 7890, 2081, 8080, 1080, 3128, 8888];
 
 pub struct Net {
-    client: RwLock<reqwest::Client>,
+    /// Ordered transports: a detected proxy first, then a direct client.
+    clients: RwLock<Vec<reqwest::Client>>,
     proxy: RwLock<Option<String>>,
     cid: Mutex<CidState>,
 }
@@ -65,11 +66,21 @@ fn build_client(proxy: Option<&str>) -> reqwest::Client {
     })
 }
 
+fn build_pool(proxy: Option<&str>) -> Vec<reqwest::Client> {
+    let mut pool = Vec::new();
+    if let Some(p) = proxy {
+        pool.push(build_client(Some(p)));
+    }
+    // Direct client always last: if the proxy dies the app keeps working.
+    pool.push(build_client(None));
+    pool
+}
+
 impl Net {
     fn new() -> Self {
         let proxy = detect_proxy();
         Net {
-            client: RwLock::new(build_client(proxy.as_deref())),
+            clients: RwLock::new(build_pool(proxy.as_deref())),
             proxy: RwLock::new(proxy),
             cid: Mutex::new(CidState {
                 id: None,
@@ -78,8 +89,47 @@ impl Net {
         }
     }
 
+    /// Primary transport (proxied when one was detected).
     pub fn client(&self) -> reqwest::Client {
-        self.client.read().unwrap().clone()
+        self.clients
+            .read()
+            .unwrap()
+            .first()
+            .cloned()
+            .unwrap_or_else(|| build_client(None))
+    }
+
+    pub fn pool(&self) -> Vec<reqwest::Client> {
+        self.clients.read().unwrap().clone()
+    }
+
+    /// GET with transport fallback: tries the proxy first, then a direct
+    /// connection. Returns the first response that is not a 5xx/transport error,
+    /// so a dead proxy never takes the whole catalogue down.
+    pub async fn send(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        timeout_secs: u64,
+    ) -> Result<reqwest::Response, String> {
+        let mut last = String::from("no transport configured");
+        for client in self.pool() {
+            let mut req = client.get(url).timeout(Duration::from_secs(timeout_secs));
+            for (k, v) in headers {
+                req = req.header(*k, *v);
+            }
+            match req.send().await {
+                Ok(resp) => {
+                    let code = resp.status().as_u16();
+                    if code < 500 {
+                        return Ok(resp);
+                    }
+                    last = format!("upstream {code}");
+                }
+                Err(e) => last = format!("transport: {e}"),
+            }
+        }
+        Err(last)
     }
 
     pub fn proxy(&self) -> Option<String> {
@@ -87,7 +137,7 @@ impl Net {
     }
 
     pub fn set_proxy(&self, proxy: Option<String>) {
-        *self.client.write().unwrap() = build_client(proxy.as_deref());
+        *self.clients.write().unwrap() = build_pool(proxy.as_deref());
         *self.proxy.write().unwrap() = proxy.clone();
         {
             let mut st = self.cid.lock().unwrap();

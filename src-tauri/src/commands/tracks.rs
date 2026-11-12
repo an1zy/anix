@@ -110,11 +110,11 @@ async fn api_get(path: &str) -> Result<serde_json::Value, String> {
         let sep = if path.contains('?') { '&' } else { '?' };
         let url = format!("https://api-v2.soundcloud.com{path}{sep}client_id={cid}");
         let resp = n
-            .client()
-            .get(&url)
-            .header("Accept", "application/json")
-            .header("Referer", "https://soundcloud.com/")
-            .send()
+            .send(
+                &url,
+                &[("Accept", "application/json"), ("Referer", "https://soundcloud.com/")],
+                12,
+            )
             .await
             .map_err(|e| format!("network: {e}"))?;
         let status = resp.status();
@@ -291,10 +291,7 @@ async fn resolve_transcoding(media_json: &serde_json::Value) -> Result<String, S
             let sep = if transcoding_url.contains('?') { '&' } else { '?' };
             let url = format!("{transcoding_url}{sep}client_id={cid}");
             let resp = match n
-                .client()
-                .get(&url)
-                .header("Referer", "https://soundcloud.com/")
-                .send()
+                .send(&url, &[("Referer", "https://soundcloud.com/")], 15)
                 .await
             {
                 Ok(r) => r,

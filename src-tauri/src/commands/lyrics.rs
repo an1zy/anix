@@ -167,13 +167,7 @@ async fn lrclib_get(title: &str, artist: &str) -> Option<(Option<String>, Option
         enc(title),
         enc(artist)
     );
-    let resp = net()
-        .client()
-        .get(&url)
-        .timeout(Duration::from_secs(7))
-        .send()
-        .await
-        .ok()?;
+    let resp = net().send(&url, &[], 7).await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -188,13 +182,7 @@ async fn lrclib_get(title: &str, artist: &str) -> Option<(Option<String>, Option
 
 async fn lrclib_search(title: &str, artist: &str) -> Option<(Option<String>, Option<String>)> {
     let url = format!("https://lrclib.net/api/search?q={}%20{}", enc(title), enc(artist));
-    let resp = net()
-        .client()
-        .get(&url)
-        .timeout(Duration::from_secs(7))
-        .send()
-        .await
-        .ok()?;
+    let resp = net().send(&url, &[], 7).await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -250,11 +238,7 @@ async fn soundcloud_description(track_id: i64) -> Option<String> {
         let cid = n.client_id(attempt > 0).await;
         let url = format!("https://api-v2.soundcloud.com/tracks/{track_id}?client_id={cid}");
         let resp = n
-            .client()
-            .get(&url)
-            .header("Referer", "https://soundcloud.com/")
-            .timeout(Duration::from_secs(8))
-            .send()
+            .send(&url, &[("Referer", "https://soundcloud.com/")], 8)
             .await
             .ok()?;
         if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {

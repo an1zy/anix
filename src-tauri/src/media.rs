@@ -209,11 +209,14 @@ async fn handle(
                 return write_body(&mut stream, 200, ctype, bytes, false).await;
             }
             match net
-                .client()
-                .get(&upstream)
-                .header("Referer", "https://soundcloud.com/")
-                .header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
-                .send()
+                .send(
+                    &upstream,
+                    &[
+                        ("Referer", "https://soundcloud.com/"),
+                        ("Accept", "image/avif,image/webp,image/*,*/*;q=0.8"),
+                    ],
+                    12,
+                )
                 .await
             {
                 Ok(resp) => {
@@ -237,10 +240,7 @@ async fn handle(
             }
         }
         "/hls" => match net
-            .client()
-            .get(&upstream)
-            .header("Referer", "https://soundcloud.com/")
-            .send()
+            .send(&upstream, &[("Referer", "https://soundcloud.com/")], 15)
             .await
         {
             Ok(resp) => {
@@ -262,15 +262,16 @@ async fn handle(
             Err(_) => write_empty(&mut stream, 502, true).await,
         },
         "/stream" => {
-            let mut req = net
-                .client()
-                .get(&upstream)
-                .header("Referer", "https://soundcloud.com/")
-                .header("Accept", "*/*");
+            let mut headers: Vec<(&str, String)> = vec![
+                ("Referer", "https://soundcloud.com/".to_string()),
+                ("Accept", "*/*".to_string()),
+            ];
             if let Some(r) = range.clone() {
-                req = req.header("Range", r);
+                headers.push(("Range", r));
             }
-            match req.send().await {
+            let header_refs: Vec<(&str, &str)> =
+                headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            match net.send(&upstream, &header_refs, 30).await {
                 Ok(mut resp) => {
                     let status = resp.status();
                     let ctype = resp
