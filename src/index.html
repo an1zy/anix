@@ -509,6 +509,17 @@
                     <div class="settings-section-header">
                         <span class="settings-section-title">Discord card</span>
                     </div>
+                    <div class="settings-row-stacked">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Application ID</span>
+                            <span class="settings-row-desc">Discord prints your application name on the card, so it must be your own: discord.com/developers/applications &rarr; New Application &rarr; name it <b>anix</b> &rarr; copy the Application ID here.</span>
+                        </div>
+                        <div class="settings-inline-row">
+                            <input type="text" id="settings-rpc-appid" class="settings-text-input" placeholder="1234567890123456789" maxlength="32">
+                            <button type="button" class="settings-btn" id="btn-rpc-copy-link">Copy link</button>
+                        </div>
+                        <div class="settings-hint" id="rpc-appname">No app ID yet - the Discord card stays off.</div>
+                    </div>
                     <div class="settings-row">
                         <div class="settings-row-info">
                             <span class="settings-row-label">Artwork cover</span>
@@ -532,7 +543,7 @@
                     <div class="settings-row-stacked">
                         <div class="settings-row-info">
                             <span class="settings-row-label">Second line</span>
-                            <span class="settings-row-desc">Use {artist} as a placeholder — e.g. "by {artist} · anix"</span>
+                            <span class="settings-row-desc">Use {artist} as a placeholder - e.g. "by {artist}"</span>
                         </div>
                         <input type="text" id="settings-rpc-line" class="settings-text-input" placeholder="by {artist}" maxlength="80">
                     </div>
@@ -542,13 +553,6 @@
                             <span class="settings-row-desc" id="rpc-status">Not connected</span>
                         </div>
                         <button class="settings-btn" id="btn-rpc-connect">Connect</button>
-                    </div>
-                    <div class="settings-row-stacked">
-                        <div class="settings-row-info">
-                            <span class="settings-row-label">App ID</span>
-                            <span class="settings-row-desc">Optional: your own Discord application id — its name is what Discord shows as “Listening to …”</span>
-                        </div>
-                        <input type="text" id="settings-rpc-appid" class="settings-text-input" placeholder="leave empty to use the default" maxlength="32">
                     </div>
                 </div>
 

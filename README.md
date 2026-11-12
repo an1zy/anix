@@ -76,6 +76,20 @@ use **Settings → Custom proxy** to set one (e.g. `http://127.0.0.1:10809`).
 - **Ambient aura** in the fullscreen player takes its palette from the artwork
   (hue-bucket averaging, dimmed) and pulses on detected bass transients, not a fixed timer.
 
+## Discord Rich Presence
+
+Discord prints the **application name of the client id** on the activity card, so the
+player cannot borrow one (a public test id would show someone else app, e.g. osu!).
+Set your own in **Settings -> Discord card -> Application ID**:
+
+1. Open https://discord.com/developers/applications (button in Settings copies the link).
+2. New Application -> name it nix.
+3. Copy the Application ID (19 digits) and paste it into Settings.
+
+The app resolves the id against Discord public API and shows what the card will read
+(Listening to anix), then connects automatically. Cover art, progress bar and the
+second line are editable in the same section.
+
 ## Known constraints
 
 - Windows only (WebView2 runtime required, preinstalled on Windows 10/11).

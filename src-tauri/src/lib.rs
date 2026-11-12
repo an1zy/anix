@@ -1,4 +1,4 @@
-mod commands;
+﻿mod commands;
 mod media;
 mod net;
 
@@ -37,6 +37,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             discord_connect,
             discord_update_presence,
             discord_clear,
+            discord_app_info,
         ])
         .setup(|app| {
             let _ = app.get_webview_window("main");

@@ -61,10 +61,9 @@ fn discord_ipc_recv(pipe: &mut std::fs::File) -> std::io::Result<(u32, Vec<u8>)>
     Ok((opcode, payload))
 }
 
-/// Public Discord applications that accept Rich Presence from third-party clients.
-/// The first one is the widely used discord-rpc test app; a custom id from
-/// Settings wins over this list.
-const DEFAULT_CLIENT_IDS: &[&str] = &["367827983903490050", "1205629472381288498"];
+/// Discord shows the *application name* of whatever client id is used, so the app
+/// must ship without a borrowed id: the user supplies their own application id
+/// (Discord Developer Portal) and the card then reads "Listening to <their name>".
 
 fn open_pipe() -> Option<std::fs::File> {
     for i in 0..=9 {
@@ -79,7 +78,7 @@ fn open_pipe() -> Option<std::fs::File> {
 fn client_ids(override_id: Option<String>) -> Vec<String> {
     match override_id {
         Some(id) if !id.trim().is_empty() => vec![id.trim().to_string()],
-        _ => DEFAULT_CLIENT_IDS.iter().map(|s| s.to_string()).collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -95,8 +94,13 @@ pub async fn discord_connect(
         });
     }
 
+    let ids = client_ids(client_id);
+    if ids.is_empty() {
+        return Err("Set a Discord application ID in Settings → Discord card first".to_string());
+    }
+
     let mut last_error = String::from("Discord is not running");
-    for id in client_ids(client_id) {
+    for id in ids {
         let mut pipe = match open_pipe() {
             Some(p) => p,
             None => return Err("Discord is not running (no IPC pipe found)".to_string()),
@@ -303,4 +307,37 @@ pub async fn discord_clear(state: State<'_, AppState>) -> Result<(), String> {
 
     *discord = None;
     Ok(())
+}
+
+
+/// Looks up the public name of a Discord application so Settings can show what
+/// the card will say before connecting.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn discord_app_info(app_id: String) -> Result<String, String> {
+    let id = app_id.trim().to_string();
+    if id.is_empty() {
+        return Err("empty app id".to_string());
+    }
+    if !id.chars().all(|c| c.is_ascii_digit()) || id.len() < 17 {
+        return Err("app id must be a numeric Discord application id".to_string());
+    }
+    let url = format!("https://discord.com/api/v10/applications/{id}/rpc");
+    let resp = crate::net::net()
+        .client()
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("lookup failed: {e}"))?;
+    if resp.status().as_u16() == 404 {
+        return Err("unknown application".to_string());
+    }
+    if !resp.status().is_success() {
+        return Err(format!("discord returned {}", resp.status()));
+    }
+    let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    data.get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "no name in response".to_string())
 }

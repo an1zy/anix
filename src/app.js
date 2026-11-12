@@ -1418,20 +1418,7 @@ btnMute.addEventListener('click', () => {
 });
 
 // FIX: btn-devices - was missing entirely, now toggles Discord RPC
-btnDevices.addEventListener('click', async () => {
-    try {
-        const appId = (localStorage.getItem('anix_rpc_appid') || '').trim();
-        const res = await invoke('discord_connect', { client_id: appId || null });
-        if (res && res.connected) {
-            showToast('Discord RPC connected');
-            btnDevices.classList.add('active');
-        } else {
-            showToast('Discord RPC unavailable');
-        }
-    } catch (e) {
-        showToast('Discord RPC error: ' + e);
-    }
-});
+btnDevices.addEventListener('click', () => { connectDiscord(true); });
 
 // FIX: np-artwork-trigger - was missing entirely, now opens fullscreen modal
 npArtworkTrigger.addEventListener('click', () => {
@@ -2649,9 +2636,15 @@ let rpcConnected = false;
 async function connectDiscord(manual) {
     const cfg = rpcConfig();
     if (!cfg.enabled && !manual) return;
-    setRpcStatus('Connecting…');
+    const appId = (localStorage.getItem('anix_rpc_appid') || '').trim();
+    if (!appId) {
+        setRpcStatus('No app ID - add yours above');
+        if (manual) showToast('Add your Discord Application ID first');
+        return;
+    }
+    setRpcStatus('Connecting...');
     try {
-        const res = await invoke('discord_connect');
+        const res = await invoke('discord_connect', { client_id: appId });
         rpcConnected = !!(res && res.connected);
         setRpcStatus(rpcConnected ? 'Connected to Discord' : 'Discord not available');
         if (rpcConnected) {
@@ -2662,8 +2655,8 @@ async function connectDiscord(manual) {
         }
     } catch (err) {
         rpcConnected = false;
-        setRpcStatus('Discord not running');
-        if (manual) showToast('Discord not running');
+        setRpcStatus(String(err).includes('app ID') ? String(err) : 'Discord not running');
+        if (manual) showToast(String(err).slice(0, 70));
     }
 }
 
@@ -2841,17 +2834,56 @@ function initSettings() {
     }
 
     const rpcAppIdInput = document.getElementById('settings-rpc-appid');
+    const rpcAppNameEl = document.getElementById('rpc-appname');
+    const rpcCopyLink = document.getElementById('btn-rpc-copy-link');
+
+    async function resolveAppName(id) {
+        if (!rpcAppNameEl) return;
+        if (!id) {
+            rpcAppNameEl.textContent = 'No app ID yet - the Discord card stays off.';
+            return;
+        }
+        rpcAppNameEl.textContent = 'Checking application...';
+        try {
+            const name = await invoke('discord_app_info', { app_id: id });
+            rpcAppNameEl.textContent = 'Card will show: Listening to ' + name;
+        } catch (err) {
+            rpcAppNameEl.textContent = 'App ID not found in Discord (' + String(err).slice(0, 60) + ')';
+        }
+    }
+
+    if (rpcCopyLink) {
+        rpcCopyLink.addEventListener('click', () => {
+            navigator.clipboard?.writeText('https://discord.com/developers/applications').catch(() => {});
+            showToast('Portal link copied - create an app named anix');
+        });
+    }
+
     if (rpcAppIdInput) {
-        rpcAppIdInput.value = localStorage.getItem('anix_rpc_appid') || '';
+        const savedAppId = localStorage.getItem('anix_rpc_appid') || '';
+        rpcAppIdInput.value = savedAppId;
+        resolveAppName(savedAppId);
+
+        let lookupTimer = null;
+        rpcAppIdInput.addEventListener('input', () => {
+            clearTimeout(lookupTimer);
+            const value = rpcAppIdInput.value.trim();
+            lookupTimer = setTimeout(() => resolveAppName(value), 600);
+        });
+
         rpcAppIdInput.addEventListener('change', async () => {
             const value = rpcAppIdInput.value.trim();
             if (value) localStorage.setItem('anix_rpc_appid', value);
             else localStorage.removeItem('anix_rpc_appid');
-            // Re-handshake so the new app id takes effect immediately.
+            resolveAppName(value);
             try { await invoke('discord_clear'); } catch {}
             rpcConnected = false;
-            setRpcStatus('Reconnecting…');
-            connectDiscord(true);
+            if (value) {
+                setRpcStatus('Reconnecting...');
+                connectDiscord(true);
+            } else {
+                setRpcStatus('No app ID');
+            }
         });
     }
 
