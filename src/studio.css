@@ -891,3 +891,113 @@ img {
   color: #fff;
   opacity: 1;
 }
+
+/* ── Cursor glow (restored) with user-tunable size / brightness ── */
+.cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--glow-size, 420px);
+  height: var(--glow-size, 420px);
+  margin: calc(var(--glow-size, 420px) / -2) 0 0 calc(var(--glow-size, 420px) / -2);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 255, 255, var(--glow-alpha, 0.085)) 0%,
+    rgba(255, 255, 255, calc(var(--glow-alpha, 0.085) * 0.52)) 34%,
+    rgba(255, 255, 255, calc(var(--glow-alpha, 0.085) * 0.2)) 58%,
+    transparent 72%
+  );
+  transition: opacity 320ms ease;
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+}
+
+/* ── Settings: glow intensity slider ── */
+.settings-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+}
+
+.settings-slider-wrap .range-slider {
+  flex: 1;
+}
+
+.settings-slider-val {
+  font-size: 11px;
+  color: #8b8b95;
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Lyrics: sync status + manual offset ── */
+.lyrics-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 10px;
+  flex-shrink: 0;
+}
+
+.lyrics-chip {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8b8b95;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.lyrics-chip.synced {
+  color: #9ff0bd;
+  border-color: rgba(90, 220, 150, 0.35);
+}
+
+.lyrics-chip.plain {
+  color: #e8c98a;
+  border-color: rgba(232, 201, 138, 0.32);
+}
+
+.lyrics-chip.missing {
+  color: #8b8b95;
+}
+
+.lyrics-offset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.lyrics-offset-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c9c9d2;
+  font-size: 10.5px;
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lyrics-offset-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+}
+
+.lyrics-offset-value {
+  font-size: 10.5px;
+  color: #9a9aa4;
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

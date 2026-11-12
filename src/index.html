@@ -353,6 +353,14 @@
                 </div>
 
                 <div class="modal-lyrics-pane" id="modal-lyrics-pane" hidden style="display: none;">
+                    <div class="lyrics-statusbar">
+                        <span class="lyrics-chip" id="modal-lyrics-chip">Loading…</span>
+                        <div class="lyrics-offset" id="modal-lyrics-offset" hidden>
+                            <button type="button" class="lyrics-offset-btn" id="lyric-offset-minus" title="Shift lyrics earlier">−0.5s</button>
+                            <span class="lyrics-offset-value" id="lyric-offset-value">0.0s</span>
+                            <button type="button" class="lyrics-offset-btn" id="lyric-offset-plus" title="Shift lyrics later">+0.5s</button>
+                        </div>
+                    </div>
                     <div class="modal-lyrics-container" id="modal-lyrics-container">
                         <div class="modal-lyrics-empty" id="modal-lyrics-status">Loading lyrics…</div>
                     </div>
@@ -515,6 +523,32 @@
 
                 <div class="settings-section">
                     <div class="settings-section-header">
+                        <span class="settings-section-title">Interface</span>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Cursor glow</span>
+                            <span class="settings-row-desc">Soft light that follows the pointer across the window</span>
+                        </div>
+                        <label class="settings-switch">
+                            <input type="checkbox" id="settings-glow-toggle" checked>
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <div class="settings-row-info">
+                            <span class="settings-row-label">Glow intensity</span>
+                            <span class="settings-row-desc">Size and brightness of the light</span>
+                        </div>
+                        <div class="settings-slider-wrap">
+                            <input type="range" id="settings-glow-strength" class="range-slider" min="40" max="200" value="100" step="10">
+                            <span class="settings-slider-val" id="settings-glow-strength-val">100%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <div class="settings-section-header">
                         <span class="settings-section-title">SoundCloud library</span>
                     </div>
                     <div class="settings-row-stacked">
@@ -604,6 +638,7 @@
     </div>
 
     <audio id="audio-engine" preload="auto"></audio>
+    <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
     <div class="toast" id="toast"></div>
 
     <script id="tauri-shim">

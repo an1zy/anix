@@ -2029,6 +2029,7 @@ async function loadModalLyricsForTrack(track) {
     if (modalLyricsContainer) {
         modalLyricsContainer.innerHTML = '<div class="modal-lyrics-empty">Loading lyrics...</div>';
     }
+    renderLyricsStatus('loading');
     modalLyricsList = [];
     modalActiveLyricIdx = -1;
 
@@ -2046,6 +2047,7 @@ async function loadModalLyricsForTrack(track) {
 
     modalLyricsList = lrcText ? parseLRC(lrcText) : parsePlainLyrics(plainText);
     renderModalLyrics();
+    renderLyricsStatus(lrcText ? 'synced' : (plainText ? 'plain' : 'missing'));
 }
 
 function renderModalLyrics() {
@@ -2057,12 +2059,6 @@ function renderModalLyrics() {
     }
 
     const plainMode = modalLyricsList.length > 0 && modalLyricsList[0].time == null;
-    if (plainMode) {
-        const note = document.createElement('div');
-        note.className = 'lyrics-plain-note';
-        note.textContent = 'Plain text — no timings for this track';
-        modalLyricsContainer.appendChild(note);
-    }
     modalLyricsList.forEach((item, idx) => {
         const line = document.createElement('div');
         line.className = 'modal-lyrics-line' + (plainMode ? ' plain' : '');
@@ -2086,7 +2082,7 @@ function syncModalLyricsToTime(curTime) {
     let nextActive = -1;
     for (let i = 0; i < modalLyricsList.length; i++) {
         if (modalLyricsList[i].time == null) continue;
-        if (modalLyricsList[i].time <= curTime) {
+        if (modalLyricsList[i].time + lyricOffsetForCurrent() <= curTime) {
             nextActive = i;
         } else {
             break;
@@ -2302,7 +2298,7 @@ function syncLyricsToTime(curTime) {
     let nextActive = -1;
     for (let i = 0; i < state.lyrics.length; i++) {
         if (state.lyrics[i].time == null) continue;
-        if (state.lyrics[i].time <= curTime) {
+        if (state.lyrics[i].time + lyricOffsetForCurrent() <= curTime) {
             nextActive = i;
         } else {
             break;
@@ -3192,4 +3188,162 @@ setTimeout(() => { loadLibraryFromDisk(); }, 600);
     document.addEventListener('auxclick', (event) => {
         if (event.button === 1) event.preventDefault();
     }, true);
+})();
+
+
+// ─── Cursor glow (restored) with user settings ───
+const glowPrefs = { enabled: true, strength: 100 };
+
+function applyGlowPrefs() {
+    const root = document.documentElement;
+    const k = glowPrefs.strength / 100;
+    // 100% reproduces the original glow exactly (420px, alpha .085).
+    const size = Math.round(420 * (0.5 + k * 0.5));
+    const alpha = Math.min(0.2, Math.max(0.02, 0.085 * k));
+    root.style.setProperty('--glow-size', size + 'px');
+    root.style.setProperty('--glow-alpha', alpha.toFixed(3));
+
+    const glow = document.getElementById('cursor-glow');
+    if (glow) {
+        glow.style.display = glowPrefs.enabled ? 'block' : 'none';
+        if (!glowPrefs.enabled) glow.style.opacity = '0';
+    }
+    const toggle = document.getElementById('settings-glow-toggle');
+    const range = document.getElementById('settings-glow-strength');
+    const label = document.getElementById('settings-glow-strength-val');
+    if (toggle) toggle.checked = glowPrefs.enabled;
+    if (range) range.value = String(glowPrefs.strength);
+    if (label) label.textContent = glowPrefs.strength + '%';
+}
+
+function saveGlowPrefs() {
+    try {
+        localStorage.setItem('anix_glow_enabled', glowPrefs.enabled ? '1' : '0');
+        localStorage.setItem('anix_glow_strength', String(glowPrefs.strength));
+    } catch {}
+}
+
+function loadGlowPrefs() {
+    try {
+        const on = localStorage.getItem('anix_glow_enabled');
+        glowPrefs.enabled = on === null ? true : on === '1';
+        const st = parseInt(localStorage.getItem('anix_glow_strength') || '100', 10);
+        glowPrefs.strength = Number.isFinite(st) ? Math.min(200, Math.max(40, st)) : 100;
+    } catch {}
+    applyGlowPrefs();
+}
+
+(function initCursorGlow() {
+    const glow = document.getElementById('cursor-glow');
+    if (!glow) return;
+    let tx = window.innerWidth / 2;
+    let ty = window.innerHeight / 2;
+    let cx = tx;
+    let cy = ty;
+
+    window.addEventListener('mousemove', (e) => {
+        tx = e.clientX;
+        ty = e.clientY;
+        if (!glowPrefs.enabled) return;
+        // Keep the title bar / search field readable: dim the light up there.
+        glow.style.opacity = e.clientY <= 52 ? '0.25' : '1';
+    });
+    document.addEventListener('mouseleave', () => {
+        glow.style.opacity = '0';
+    });
+
+    (function tick() {
+        cx += (tx - cx) * 0.14;
+        cy += (ty - cy) * 0.14;
+        glow.style.transform = 'translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0)';
+        requestAnimationFrame(tick);
+    })();
+})();
+
+loadGlowPrefs();
+
+(function initGlowSettings() {
+    const toggle = document.getElementById('settings-glow-toggle');
+    const range = document.getElementById('settings-glow-strength');
+    if (toggle) {
+        toggle.addEventListener('change', () => {
+            glowPrefs.enabled = toggle.checked;
+            applyGlowPrefs();
+            saveGlowPrefs();
+        });
+    }
+    if (range) {
+        range.addEventListener('input', () => {
+            glowPrefs.strength = Number(range.value) || 100;
+            applyGlowPrefs();
+            saveGlowPrefs();
+        });
+    }
+})();
+
+// ─── Lyrics: sync state chip + manual offset (wrong-version fixes) ───
+let lyricOffsets = {};
+try {
+    lyricOffsets = JSON.parse(localStorage.getItem('anix_lyric_offsets') || '{}') || {};
+} catch {
+    lyricOffsets = {};
+}
+
+function lyricOffsetForCurrent() {
+    const id = state.currentTrack && state.currentTrack.id;
+    if (!id) return 0;
+    return Number(lyricOffsets[id]) || 0;
+}
+
+function saveLyricOffsets() {
+    try {
+        localStorage.setItem('anix_lyric_offsets', JSON.stringify(lyricOffsets));
+    } catch {}
+}
+
+function renderLyricsStatus(kind) {
+    const chip = document.getElementById('modal-lyrics-chip');
+    const offsetBox = document.getElementById('modal-lyrics-offset');
+    const valueEl = document.getElementById('lyric-offset-value');
+    if (chip) {
+        chip.classList.remove('synced', 'plain', 'missing');
+        if (kind === 'synced') {
+            chip.textContent = 'Synced';
+            chip.classList.add('synced');
+        } else if (kind === 'plain') {
+            chip.textContent = 'Plain text · not synced';
+            chip.classList.add('plain');
+        } else if (kind === 'loading') {
+            chip.textContent = 'Loading…';
+        } else {
+            chip.textContent = 'Not found';
+            chip.classList.add('missing');
+        }
+    }
+    if (offsetBox) {
+        const show = kind === 'synced';
+        offsetBox.hidden = !show;
+        offsetBox.style.display = show ? 'flex' : 'none';
+    }
+    if (valueEl) {
+        const off = lyricOffsetForCurrent();
+        valueEl.textContent = (off > 0 ? '+' : '') + off.toFixed(1) + 's';
+    }
+}
+
+function shiftLyricOffset(delta) {
+    const id = state.currentTrack && state.currentTrack.id;
+    if (!id) return;
+    const next = Math.max(-30, Math.min(30, (Number(lyricOffsets[id]) || 0) + delta));
+    lyricOffsets[id] = next;
+    saveLyricOffsets();
+    renderLyricsStatus(modalLyricsList && modalLyricsList.length ? 'synced' : 'plain');
+    if (typeof syncModalLyricsToTime === 'function') syncModalLyricsToTime(audio.currentTime || 0);
+}
+
+(function initLyricOffsetButtons() {
+    const minus = document.getElementById('lyric-offset-minus');
+    const plus = document.getElementById('lyric-offset-plus');
+    if (minus) minus.addEventListener('click', () => shiftLyricOffset(-0.5));
+    if (plus) plus.addEventListener('click', () => shiftLyricOffset(0.5));
 })();
