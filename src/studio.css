@@ -725,3 +725,88 @@ body.anix-studio {
 #search-input::placeholder {
   color: #6c6c76;
 }
+
+/* ── Native scrollbars are browser chrome: hide them everywhere ── */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  width: 0;
+  height: 0;
+  display: none;
+  background: transparent;
+}
+
+.content-stage,
+.sidebar,
+.queue-items,
+.lyrics-container,
+.modal-lyrics-container {
+  scrollbar-width: none;
+}
+
+/* ── Cursor glow: a real light, above the panels, below modal overlays ── */
+.cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 560px;
+  height: 560px;
+  margin: -280px 0 0 -280px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  background:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.15) 22%, rgba(255, 255, 255, 0.07) 42%, rgba(255, 255, 255, 0.025) 60%, transparent 76%);
+  transition: opacity 420ms ease;
+  will-change: transform, opacity;
+  mix-blend-mode: normal;
+  filter: blur(2px);
+}
+
+/* Keep the app feeling native: no text selection cursor, no drag ghosts */
+body.anix-studio {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+body.anix-studio input,
+body.anix-studio textarea,
+body.anix-studio [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+/* ── Plain (untimed) lyrics ── */
+.lyrics-plain-note {
+  font-size: 11px;
+  color: #6f6f79;
+  letter-spacing: 0.02em;
+  text-align: center;
+  padding: 4px 0 14px;
+}
+
+.lyrics-line.plain,
+.modal-lyrics-line.plain {
+  color: #a9a9b3;
+  cursor: default;
+}
+
+.lyrics-line.plain:hover,
+.modal-lyrics-line.plain:hover {
+  color: #c9c9d2;
+  background: transparent;
+}

@@ -1,4 +1,4 @@
-//! Synced lyrics via LRCLIB (https://lrclib.net) — free, no key required.
+//! Synced and plain lyrics via LRCLIB (https://lrclib.net) — free, no key required.
 
 use crate::net::net;
 use serde::{Deserialize, Serialize};
@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub struct LyricsResponse {
     pub found: bool,
     pub lrc: Option<String>,
+    pub plain: Option<String>,
     pub source: Option<String>,
     pub error: Option<String>,
 }
@@ -25,7 +26,6 @@ fn enc(s: &str) -> String {
 
 fn clean_title(title: &str) -> String {
     let mut t = title.to_string();
-    // Drop common SoundCloud decorations: "Song (Prod. X) [Free DL]"
     for marker in [" (prod.", " (Prod.", " [Free", " (Free", " [prod.", " (Official"] {
         if let Some(pos) = t.find(marker) {
             t.truncate(pos);
@@ -34,12 +34,11 @@ fn clean_title(title: &str) -> String {
     t.trim().to_string()
 }
 
-/// Variants to try against LRCLIB: uploaders decorate titles heavily.
+/// Uploaders decorate titles heavily — try the shapes LRCLIB is likely to know.
 fn title_variants(title: &str) -> Vec<String> {
     let base = clean_title(title);
     let mut out = vec![base.clone()];
 
-    // "Artist - Title" style uploads
     for sep in [" - ", " – ", " — "] {
         if let Some((_, right)) = base.split_once(sep) {
             let right = right.trim();
@@ -48,7 +47,7 @@ fn title_variants(title: &str) -> Vec<String> {
             }
         }
     }
-    // Strip bracketed noise: "(Edit)", "[FREE DL]", "{...}"
+
     let mut stripped = String::with_capacity(base.len());
     let mut depth = 0i32;
     for ch in base.chars() {
@@ -90,7 +89,14 @@ fn artist_variants(artist: &str) -> Vec<String> {
     out
 }
 
-async fn lrclib_get(title: &str, artist: &str) -> Option<String> {
+fn non_empty(v: &serde_json::Value, key: &str) -> Option<String> {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+async fn lrclib_get(title: &str, artist: &str) -> Option<(Option<String>, Option<String>)> {
     let url = format!(
         "https://lrclib.net/api/get?track_name={}&artist_name={}",
         enc(title),
@@ -101,13 +107,15 @@ async fn lrclib_get(title: &str, artist: &str) -> Option<String> {
         return None;
     }
     let data: serde_json::Value = resp.json().await.ok()?;
-    data.get("syncedLyrics")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-        .filter(|s| !s.trim().is_empty())
+    let synced = non_empty(&data, "syncedLyrics");
+    let plain = non_empty(&data, "plainLyrics");
+    if synced.is_none() && plain.is_none() {
+        return None;
+    }
+    Some((synced, plain))
 }
 
-async fn lrclib_search(title: &str, artist: &str) -> Option<String> {
+async fn lrclib_search(title: &str, artist: &str) -> Option<(Option<String>, Option<String>)> {
     let url = format!("https://lrclib.net/api/search?q={}%20{}", enc(title), enc(artist));
     let resp = net().client().get(&url).send().await.ok()?;
     if !resp.status().is_success() {
@@ -115,14 +123,30 @@ async fn lrclib_search(title: &str, artist: &str) -> Option<String> {
     }
     let data: serde_json::Value = resp.json().await.ok()?;
     let items = data.as_array()?.clone();
-    for item in items {
-        if let Some(lrc) = item.get("syncedLyrics").and_then(|v| v.as_str()) {
-            if !lrc.trim().is_empty() {
-                return Some(lrc.to_string());
-            }
+    let mut plain_hit: Option<String> = None;
+    for item in items.iter() {
+        if let Some(synced) = non_empty(item, "syncedLyrics") {
+            return Some((Some(synced), non_empty(item, "plainLyrics")));
+        }
+        if plain_hit.is_none() {
+            plain_hit = non_empty(item, "plainLyrics");
         }
     }
-    None
+    plain_hit.map(|p| (None, Some(p)))
+}
+
+fn pack(
+    hit: (Option<String>, Option<String>),
+    source: &str,
+) -> LyricsResponse {
+    let (synced, plain) = hit;
+    LyricsResponse {
+        found: true,
+        lrc: synced,
+        plain,
+        source: Some(source.to_string()),
+        error: None,
+    }
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -131,14 +155,13 @@ pub async fn get_track_lyrics(
     artist: String,
     file_path: Option<String>,
 ) -> Result<LyricsResponse, String> {
-    // 1. Local .lrc next to an audio file, when one is provided.
     if let Some(path) = file_path {
         let p = std::path::PathBuf::from(path);
-        let lrc_path = p.with_extension("lrc");
-        if let Ok(text) = std::fs::read_to_string(&lrc_path) {
+        if let Ok(text) = std::fs::read_to_string(p.with_extension("lrc")) {
             return Ok(LyricsResponse {
                 found: true,
                 lrc: Some(text),
+                plain: None,
                 source: Some("local".into()),
                 error: None,
             });
@@ -155,45 +178,30 @@ pub async fn get_track_lyrics(
     let titles = title_variants(&title);
     let artists = artist_variants(&artist);
 
-    // Exact metadata lookup first, then search, then progressively looser variants.
     for t in &titles {
         for a in &artists {
-            if let Some(lrc) = lrclib_get(t, a).await {
-                return Ok(LyricsResponse {
-                    found: true,
-                    lrc: Some(lrc),
-                    source: Some("lrclib".into()),
-                    error: None,
-                });
+            if let Some(hit) = lrclib_get(t, a).await {
+                return Ok(pack(hit, "lrclib"));
             }
         }
     }
     for t in &titles {
         for a in &artists {
-            if let Some(lrc) = lrclib_search(t, a).await {
-                return Ok(LyricsResponse {
-                    found: true,
-                    lrc: Some(lrc),
-                    source: Some("lrclib-search".into()),
-                    error: None,
-                });
+            if let Some(hit) = lrclib_search(t, a).await {
+                return Ok(pack(hit, "lrclib-search"));
             }
         }
     }
     if let Some(first) = titles.first() {
-        if let Some(lrc) = lrclib_search(first, "").await {
-            return Ok(LyricsResponse {
-                found: true,
-                lrc: Some(lrc),
-                source: Some("lrclib-title".into()),
-                error: None,
-            });
+        if let Some(hit) = lrclib_search(first, "").await {
+            return Ok(pack(hit, "lrclib-title"));
         }
     }
 
     Ok(LyricsResponse {
         found: false,
         lrc: None,
+        plain: None,
         source: None,
         error: Some("lyrics not found".into()),
     })

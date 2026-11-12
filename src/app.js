@@ -1990,18 +1990,18 @@ async function loadModalLyricsForTrack(track) {
     modalActiveLyricIdx = -1;
 
     let lrcText = null;
+    let plainText = null;
     try {
         const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null });
-        if (res && res.found && res.lrc) {
-            lrcText = res.lrc;
+        if (res && res.found) {
+            lrcText = res.lrc || null;
+            plainText = res.plain || null;
         }
     } catch (err) {
         console.warn('Modal lyrics fetch note:', err);
     }
 
-
-
-    modalLyricsList = parseLRC(lrcText);
+    modalLyricsList = lrcText ? parseLRC(lrcText) : parsePlainLyrics(plainText);
     renderModalLyrics();
 }
 
@@ -2013,12 +2013,19 @@ function renderModalLyrics() {
         return;
     }
 
+    const plainMode = modalLyricsList.length > 0 && modalLyricsList[0].time == null;
+    if (plainMode) {
+        const note = document.createElement('div');
+        note.className = 'lyrics-plain-note';
+        note.textContent = 'Plain text — no timings for this track';
+        modalLyricsContainer.appendChild(note);
+    }
     modalLyricsList.forEach((item, idx) => {
         const line = document.createElement('div');
-        line.className = 'modal-lyrics-line';
+        line.className = 'modal-lyrics-line' + (plainMode ? ' plain' : '');
         line.dataset.index = idx;
         line.textContent = item.text;
-        line.addEventListener('click', () => {
+        if (item.time != null) line.addEventListener('click', () => {
             audio.currentTime = item.time;
             if (!state.isPlaying) {
                 audio.play().then(() => setPlayState(true)).catch(() => {});
@@ -2035,6 +2042,7 @@ function syncModalLyricsToTime(curTime) {
     if (!isModalLyricsActive || !modalLyricsList || modalLyricsList.length === 0) return;
     let nextActive = -1;
     for (let i = 0; i < modalLyricsList.length; i++) {
+        if (modalLyricsList[i].time == null) continue;
         if (modalLyricsList[i].time <= curTime) {
             nextActive = i;
         } else {
@@ -2127,6 +2135,15 @@ const lyricsContainer = document.getElementById('lyrics-container');
 state.lyrics = [];
 let activeLyricIdx = -1;
 
+function parsePlainLyrics(rawText) {
+    if (!rawText) return [];
+    return rawText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((text) => ({ time: null, text }));
+}
+
 function parseLRC(lrcText) {
     if (!lrcText) return [];
     const lines = lrcText.split('\n');
@@ -2190,16 +2207,16 @@ async function loadLyricsForCurrentTrack() {
     }
 
     let lrcText = null;
+    let plainText = null;
     try {
         const res = await invoke('get_track_lyrics', { title: track.title, artist: track.artist, file_path: null });
-        if (res && res.found && res.lrc) {
-            lrcText = res.lrc;
+        if (res && res.found) {
+            lrcText = res.lrc || null;
+            plainText = res.plain || null;
         }
     } catch {}
 
-
-
-    state.lyrics = parseLRC(lrcText);
+    state.lyrics = lrcText ? parseLRC(lrcText) : parsePlainLyrics(plainText);
     renderLyricsList();
 }
 
@@ -2219,13 +2236,14 @@ function renderLyricsList() {
         return;
     }
 
+    const plainMode = state.lyrics.length > 0 && state.lyrics[0].time == null;
     state.lyrics.forEach((item, idx) => {
         const div = document.createElement('div');
-        div.className = 'lyrics-line';
+        div.className = 'lyrics-line' + (plainMode ? ' plain' : '');
         div.dataset.index = idx;
-        div.dataset.time = item.time;
+        div.dataset.time = item.time == null ? '' : item.time;
         div.textContent = item.text;
-        div.addEventListener('click', () => {
+        if (item.time != null) div.addEventListener('click', () => {
             audio.currentTime = item.time;
             if (!state.isPlaying) {
                 audio.play().then(() => setPlayState(true)).catch(() => {});
@@ -2240,6 +2258,7 @@ function syncLyricsToTime(curTime) {
     if (!lyricsView || lyricsView.hidden || !state.lyrics || state.lyrics.length === 0) return;
     let nextActive = -1;
     for (let i = 0; i < state.lyrics.length; i++) {
+        if (state.lyrics[i].time == null) continue;
         if (state.lyrics[i].time <= curTime) {
             nextActive = i;
         } else {
@@ -3109,16 +3128,12 @@ setInterval(() => {
     window.addEventListener('mousemove', (e) => {
         targetX = e.clientX;
         targetY = e.clientY;
-        if (!visible) {
-            visible = true;
-            glow.style.opacity = '1';
-        }
+        if (!visible) visible = true;
+        // Keep the title bar / search field clean: no light smudge over the chrome.
+        const overChrome = e.clientY <= 58;
+        glow.style.opacity = overChrome ? '0' : '1';
     });
     document.addEventListener('mouseleave', () => {
-        visible = false;
-        glow.style.opacity = '0';
-    });
-    window.addEventListener('blur', () => {
         visible = false;
         glow.style.opacity = '0';
     });
@@ -3133,3 +3148,36 @@ setInterval(() => {
 
 // ─── Boot: restore the on-disk library after the first paint ───
 setTimeout(() => { loadLibraryFromDisk(); }, 600);
+
+
+// ─── Native app feel: strip browser behaviour ───
+(function makeItFeelNative() {
+    // Chromium's own context menu (Reload / Save as / Inspect) has no place here.
+    document.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        return false;
+    }, true);
+
+    // No text drag ghosts, no accidental selections outside inputs.
+    document.addEventListener('dragstart', (event) => {
+        if (event.target && event.target.tagName === 'IMG') event.preventDefault();
+    }, true);
+
+    // Block page-level browser shortcuts that would reload or print the webview.
+    window.addEventListener('keydown', (event) => {
+        const key = (event.key || '').toLowerCase();
+        const mod = event.ctrlKey || event.metaKey;
+        if (event.key === 'F5' || event.key === 'F3' || event.key === 'F7') {
+            event.preventDefault();
+            return;
+        }
+        if (mod && ['r', 'p', 'f', 's', 'u', 'g', 'j', 'o'].includes(key)) {
+            event.preventDefault();
+        }
+    }, true);
+
+    // Middle-click autoscroll / new-tab gesture does nothing useful in a player.
+    document.addEventListener('auxclick', (event) => {
+        if (event.button === 1) event.preventDefault();
+    }, true);
+})();
