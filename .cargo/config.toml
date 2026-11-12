@@ -1,8 +1,6 @@
 [target.x86_64-pc-windows-gnu]
 linker = "rust-lld"
-rustflags = ["-C", "linker=rust-lld", "-L", "E:/anix/lib"]
+rustflags = ["-C", "linker=rust-lld"]
 
 [build]
-rustc-wrapper = "E:/anix/rustc_wrapper.exe"
-rustflags = ["-C", "linker=rust-lld", "-L", "E:/anix/lib"]
-target-dir = "E:/anix_target"
+rustflags = ["-C", "linker=rust-lld"]

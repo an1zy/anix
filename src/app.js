@@ -77,6 +77,18 @@ function generatedCover(track) {
     return url;
 }
 
+/// Sets the track cover and swaps in the generated sleeve if the remote image
+/// fails (dead CDN link, proxy hiccup, 403 from the artwork host).
+function bindArtwork(img, track) {
+    if (!img) return;
+    img.src = coverUrl(track);
+    img.dataset.coverKey = String((track && (track.id || track.title)) || '');
+    img.onerror = () => {
+        img.onerror = null;
+        img.src = generatedCover(track || {});
+    };
+}
+
 function coverUrl(track) {
     if (track && track.artwork) return track.artwork;
     return generatedCover(track || {});
@@ -475,10 +487,10 @@ function updateHeroBanner(title, artist, tracks, kickerText, customArt = null) {
         const preview = tracks[0];
         if (npTitle) npTitle.textContent = preview.title || 'Unknown track';
         if (npArtist) npArtist.textContent = `${preview.artist || 'Unknown artist'}, ${preview.album || 'SoundCloud'}`;
-        if (npArtwork) npArtwork.src = coverUrl(preview);
+        if (npArtwork) bindArtwork(npArtwork, preview);
         if (dockTitle) dockTitle.textContent = preview.title || 'Unknown track';
         if (dockArtist) dockArtist.textContent = preview.artist || 'Unknown artist';
-        if (dockArt) dockArt.src = coverUrl(preview);
+        if (dockArt) bindArtwork(dockArt, preview);
         if (timeRemaining) timeRemaining.textContent = `-${preview.duration_fmt || '0:00'}`;
     }
 
@@ -486,7 +498,11 @@ function updateHeroBanner(title, artist, tracks, kickerText, customArt = null) {
     heroDuration.textContent = `${Math.max(1, Math.round(totalSec / 60))} min`;
 
     const firstArt = coverUrl(tracks.find(t => t.artwork) || tracks[0] || {});
-    heroArt.src = customArt || firstArt;
+    if (customArt) {
+        heroArt.src = customArt;
+    } else {
+        bindArtwork(heroArt, tracks.find((t) => t.artwork) || tracks[0] || {});
+    }
     tracksCounter.textContent = pluralTracks(tracks.length);
 
     if (contentStage) {
@@ -530,6 +546,9 @@ function createTrackRow(t, idx, queryHighlight = '') {
         <span class="row-time">${t.duration_fmt || '0:00'}</span>
         <button class="row-more" aria-label="More options" title="More options">&#8942;</button>
     `;
+
+    const rowImg = row.querySelector('.row-thumb');
+    if (rowImg) bindArtwork(rowImg, t);
 
     row.addEventListener('click', () => {
         playTrack(idx);
@@ -702,6 +721,9 @@ function renderQueuePanel() {
             playTrack(idx);
         });
 
+        const queueImg = card.querySelector('.queue-thumb');
+        if (queueImg) bindArtwork(queueImg, t);
+
         queueItems.appendChild(card);
     });
 }
@@ -721,7 +743,7 @@ async function playTrack(index) {
     // Update Dock
     dockTitle.textContent = track.title;
     dockArtist.textContent = track.artist;
-    dockArt.src = coverUrl(track);
+    bindArtwork(dockArt, track);
     updateMediaSession(track);
     if (typeof loadLyricsForCurrentTrack === 'function') {
         const lyricsView = document.getElementById('lyrics-view');
@@ -733,7 +755,7 @@ async function playTrack(index) {
     // Update Right Panel
     npTitle.textContent = track.title;
     npArtist.textContent = `${track.artist}, ${track.album || 'SoundCloud'}`;
-    npArtwork.src = coverUrl(track);
+    bindArtwork(npArtwork, track);
 
     // Update Fullscreen Modal
     const modalTitle = document.getElementById('modal-title');
@@ -748,7 +770,7 @@ async function playTrack(index) {
 
     if (modalTitle) modalTitle.textContent = track.title;
     if (modalArtist) modalArtist.textContent = track.artist;
-    if (modalArt) modalArt.src = coverUrl(track);
+    if (modalArt) bindArtwork(modalArt, track);
     if (modalBackdropArt) modalBackdropArt.style.backgroundImage = `url("${coverUrl(track)}")`;
     if (modalBtnLike) modalBtnLike.classList.toggle('active', state.likedTrackIds.has(track.id));
     if (modalTimeCurrent) modalTimeCurrent.textContent = '0:00';
@@ -769,6 +791,18 @@ async function playTrack(index) {
 
     // Lyrics for the side panel / Discord-less UI, fetched in the background.
     prefetchLyrics(track);
+
+    // The fullscreen player may be open with the lyrics pane active: reload it for
+    // the new track instead of leaving the previous song's text on screen.
+    if (typeof isModalLyricsActive !== 'undefined' && isModalLyricsActive) {
+        modalLyricsList = [];
+        modalActiveLyricIdx = -1;
+        if (modalLyricsContainer) {
+            modalLyricsContainer.innerHTML = '<div class="modal-lyrics-empty">Loading lyrics...</div>';
+        }
+        renderLyricsStatus('loading');
+        loadModalLyricsForTrack(track);
+    }
 
     // Update table highlights
     renderTrackTable(state.queue);

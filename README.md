@@ -1,99 +1,92 @@
-# anix — desktop music player
+# anix
 
-Minimalist monochrome studio player for SoundCloud, built as a **Tauri v2 (Rust + WebView2)**
-app with a hand-written HTML/CSS/JS front end.
+A minimalist, monochrome desktop player for SoundCloud. Rust + WebView2 shell (Tauri v2),
+hand-written HTML/CSS/JS front end, no Chromium bundle, ~7 MB single executable.
 
-```
-E:\anix
-├─ anix.exe                 ← the player (release build, ~7 MB)
-├─ run.bat                  ← launcher
-├─ src\                     ← front end (embedded into the exe at build time)
-│  ├─ index.html            ← shell: title bar, sidebar, hero, track table, NOW PLAYING, dock
-│  ├─ style.css             ← base design system (tokens, layout, modals)
-│  ├─ studio.css            ← design pass: local Inter, popularity column, frameless chrome
-│  ├─ tokens.css            ← design tokens
-│  ├─ app.js                ← player state, catalogue, queue, lyrics, playlists, visualizer
-│  ├─ hls.min.js            ← HLS playback for SoundCloud streams
-│  └─ fonts\Inter.ttf       ← bundled font (no Google Fonts dependency)
-├─ src-tauri\               ← Rust backend
-│  ├─ src\lib.rs            ← Tauri setup, command registration, media server bootstrap
-│  ├─ src\net.rs            ← HTTP client, local-proxy detection, SoundCloud client_id scraping
-│  ├─ src\media.rs          ← local media proxy on 127.0.0.1:48291 (/image, /stream, /hls)
-│  ├─ src\commands\         ← tracks, lyrics, proxy, discord RPC
-│  ├─ capabilities\         ← window-control permissions for the frameless shell
-│  └─ Cargo.toml, tauri.conf.json
-└─ assets\fonts\Inter.ttf
-```
+![anix](docs/ui.png)
+
+## Features
+
+**Playback**
+- Real SoundCloud catalogue: search, charts ("For You"), related tracks, endless **My Wave**
+  radio seeded from your likes.
+- HLS streaming through a local media proxy with automatic transcoding fallback and
+  DRM-protected track skipping.
+- Native transport: play/pause, next/prev, shuffle, repeat (off/all/one), seek,
+  volume in both the dock and the fullscreen player.
+
+**Library**
+- Favorites and playlists persisted twice: WebView2 localStorage plus an atomic JSON
+  mirror (`%ANIX_DATA_DIR%` or `E:\anix_cache\library.json`).
+- **Import your SoundCloud likes** by nickname or profile link — they land in Favorites
+  and in a `SoundCloud Likes` playlist.
+
+**Interface**
+- Frameless window with a custom title bar, keyboard shortcuts, no browser chrome
+  (no native scrollbars, no context menu, no page reload shortcuts).
+- Deterministic generated cover art for tracks without artwork.
+- Lyrics from LRCLIB (synced) with auto-sync for plain text, a manual ±0.5 s offset
+  nudger per track, and the current line shown in the Now Playing panel.
+- Matte, artwork-tinted ambient aura in the fullscreen player that pulses on detected
+  bass transients.
+- Optional cursor glow (Settings → Interface) with intensity control.
+
+**Discord Rich Presence**
+- Works out of the box: the app ships with its own Discord application id, so the card
+  reads `Listening to anix` with cover art, progress bar and a "Listen on SoundCloud"
+  button.
+- Everything is configurable (enable, artwork, progress bar, second line), and a custom
+  application id can be supplied in Settings for forks.
 
 ## Run
 
 ```
-run.bat          (or double-click anix.exe)
+anix.exe          # or run.bat / anix.vbs (same thing, no console window)
 ```
+
+Windows 10/11 with the WebView2 runtime (preinstalled everywhere modern).
 
 ## Build
 
+Requires Rust (stable, `x86_64-pc-windows-gnu` works) and the WebView2 runtime.
+
 ```powershell
-cd E:\anix\src-tauri
-cargo build --release            # add --offline if crates.io is unreachable
-copy E:\anix_target\release\anix.exe E:\anix\anix.exe
+cd src-tauri
+cargo build --release            # add --offline when crates.io is unreachable
+copy target\release\anix.exe ..\anix.exe
 ```
 
-Build artefacts are redirected to `E:\anix_target` (see `.cargo\config.toml`) so nothing
-large is written to `C:`.
+`.cargo/config.toml` only pins `rust-lld` as the linker; everything else is standard.
 
-## How the streaming pipeline works
+## Network notes
 
-1. `net.rs` finds a local proxy (system settings, `HTTPS_PROXY`, or the usual
-   `10809 / 7890 / 2081 / 8080 …` ports) and scrapes a fresh SoundCloud `client_id`
-   from the web bundle, caching it for 6 hours.
-2. `commands\tracks.rs` searches `api-v2.soundcloud.com`, charts, related tracks and
-   resolves a `media.transcodings` ladder to a playable URL — walking every variant so a
-   dead `abr_sq` entry cannot kill playback.
-3. `media.rs` re-serves artwork, HLS playlists and audio segments through
-   `http://127.0.0.1:48291` with permissive CORS. HLS playlists are rewritten so every
-   segment also flows through the proxy. Artwork is cached in memory and on disk.
-4. The front end plays HLS through `hls.js`, keeps a queue, favourites, playlists,
-   synced lyrics (LRCLIB) and Discord Rich Presence in sync.
+SoundCloud is blocked in some regions. The app keeps a small transport pool and tries a
+detected local proxy first, then a direct connection, per request — so it works with a VPN
+running and keeps working when it dies. Set a custom proxy in **Settings → Network**.
 
-If no proxy is available the player still starts, but the catalogue will be empty —
-use **Settings → Custom proxy** to set one (e.g. `http://127.0.0.1:10809`).
+## Project layout
 
-## Library, My Wave and recommendations
+```
+src/                  front end (embedded into the exe at build time)
+  index.html          shell: title bar, sidebar, hero, track table, Now Playing, dock
+  style.css           design system
+  studio.css          design pass: local Inter, frameless chrome, glow, lyrics status
+  app.js              player state, catalogue, queue, lyrics, playlists, visualizer
+  hls.min.js          HLS playback
+  fonts/Inter.ttf     bundled font (no Google Fonts dependency)
+src-tauri/            Rust backend
+  src/lib.rs          Tauri setup, command registration, media server bootstrap
+  src/net.rs          HTTP transport pool, proxy detection, SoundCloud client_id
+  src/media.rs        local media proxy (127.0.0.1:48291 → /image, /stream, /hls)
+  src/commands/       tracks, lyrics, library, soundcloud, discord, proxy
+  capabilities/       window-control permissions for the frameless shell
+assets/fonts/         source font
+docs/ui.png           screenshot
+```
 
-- **Likes / playlists survive restarts twice**: in WebView2 localStorage *and* in a plain
-  JSON mirror at `E:\anix_cache\library.json` (written atomically by `library_save`,
-  restored on boot by `library_load`).
-- **SoundCloud likes import** (Settings → SoundCloud library): give a profile link or
-  nickname; the backend resolves the user and walks the cursor-paginated
-  `/users/:id/likes` feed. Imported tracks land in **Favorites** and in a
-  **SoundCloud Likes** playlist.
-- **My Wave** (sidebar → Discover): endless personal radio seeded from liked tracks —
-  related-track lookups, auto-extended while it plays.
-- **For You** is seeded from the liked library when one exists, charts otherwise.
-- **Lyrics** come from LRCLIB with looser title/artist variants; when nothing matches the
-  UI says so instead of inventing text.
-- **Ambient aura** in the fullscreen player takes its palette from the artwork
-  (hue-bucket averaging, dimmed) and pulses on detected bass transients, not a fixed timer.
+## License
 
-## Discord Rich Presence
+MIT — see [LICENSE](LICENSE).
 
-Discord prints the **application name of the client id** on the activity card, so the
-player cannot borrow one (a public test id would show someone else app, e.g. osu!).
-Set your own in **Settings -> Discord card -> Application ID**:
-
-1. Open https://discord.com/developers/applications (button in Settings copies the link).
-2. New Application -> name it nix.
-3. Copy the Application ID (19 digits) and paste it into Settings.
-
-The app resolves the id against Discord public API and shows what the card will read
-(Listening to anix), then connects automatically. Cover art, progress bar and the
-second line are editable in the same section.
-
-## Known constraints
-
-- Windows only (WebView2 runtime required, preinstalled on Windows 10/11).
-- The GNU Rust toolchain in this project uses `rust-lld` plus a small `rustc_wrapper.exe`
-  (`src-tauri\rustc_wrapper.exe`) — keep them when rebuilding on this machine.
-- `decorations: false`: the title bar, minimise/maximise/close and window dragging are
-  implemented in `app.js` + `capabilities\default.json`.
+Third-party: [Tauri](https://tauri.app), [hls.js](https://github.com/video-dev/hls.js),
+[Inter](https://rsms.me/inter/). Lyrics data by [LRCLIB](https://lrclib.net).
