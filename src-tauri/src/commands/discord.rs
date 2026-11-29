@@ -157,7 +157,7 @@ pub async fn discord_connect(
             continue;
         }
 
-        // Idle placeholder until the first track is reported.
+        // Initial idle activity before the first track is reported.
         let idle = serde_json::json!({
             "cmd": "SET_ACTIVITY",
             "args": {

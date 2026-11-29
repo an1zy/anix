@@ -2,6 +2,37 @@
 // ANIX - Studio Edition Audio Controller & Interactivity (Tauri port)
 // ===========================================================
 
+function safeStoreSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (err) {
+        console.debug('localStorage write skipped:', key, err);
+    }
+}
+
+function safeStoreJson(key, value) {
+    safeStoreSet(key, JSON.stringify(value));
+}
+
+function safeLoadJson(key, fallback) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (err) {
+        console.debug('localStorage parse fallback:', key, err);
+        return fallback;
+    }
+}
+
+async function safeInvoke(cmd, args) {
+    try {
+        return await invoke(cmd, args);
+    } catch (err) {
+        console.debug('invoke failed:', cmd, err);
+        return null;
+    }
+}
+
 const state = {
     queue: [],
     currentIndex: -1,
@@ -129,7 +160,6 @@ const btnHeroPlay = document.getElementById('btn-hero-play');
 const btnHeroShuffle = document.getElementById('btn-hero-shuffle');
 const btnHeroBookmark = document.getElementById('btn-hero-bookmark');
 
-// Tracks Table & Filter Bar
 const tracksTable = document.getElementById('tracks-table');
 const tracksCounter = document.getElementById('tracks-counter');
 const filterPills = document.querySelectorAll('.filter-pills .pill');
@@ -293,9 +323,7 @@ function loadPlayStats() {
     }
 }
 function savePlayStats() {
-    try {
-        localStorage.setItem('anix_play_stats', JSON.stringify(playStats));
-    } catch {}
+    safeStoreJson('anix_play_stats', playStats);
 }
 function recordTrackPlay(track) {
     if (!track || !track.id) return;
@@ -336,7 +364,6 @@ function triggerPageTransition() {
     stage.classList.add('page-enter-active');
 }
 
-// Sidebar navigation items
 document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.sidebar-nav .nav-item').forEach(b => b.classList.remove('active'));
@@ -366,7 +393,6 @@ document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
     });
 });
 
-// Filter Pills
 filterPills.forEach(pill => {
     pill.addEventListener('click', () => {
         filterPills.forEach(p => p.classList.remove('active'));
@@ -880,7 +906,11 @@ async function playTrack(index) {
                             return;
                         }
                         showToast('DRM-protected track - skipping');
-                        try { hls.destroy(); } catch {}
+                        try {
+                            hls.destroy();
+                        } catch (err) {
+                            console.debug('hls destroy skipped:', err);
+                        }
                         hls = null;
                         audio.pause();
                         if (state.queue && state.queue.length > 1) {
@@ -949,7 +979,6 @@ function setPlayState(playing) {
     }
 }
 
-// --- Native Audio Event Listeners for Guaranteed UI Sync ---
 audio.addEventListener('play', () => {
     setupWebAudio();
     setPlayState(true);
@@ -968,7 +997,7 @@ btnPlay.addEventListener('click', () => {
     if (state.isPlaying) {
         audio.pause();
         setPlayState(false);
-        try { invoke('discord_clear').catch(() => {}); } catch {}
+        safeInvoke('discord_clear');
     } else {
         if (!audio.src) {
             const idx = state.currentIndex >= 0 ? state.currentIndex : 0;
@@ -1095,9 +1124,7 @@ function loadFavorites() {
 }
 
 function saveFavorites() {
-    try {
-        localStorage.setItem('anix_favorites', JSON.stringify(state.favorites || []));
-    } catch {}
+    safeStoreJson('anix_favorites', state.favorites || []);
     persistLibrary();
 }
 
@@ -1167,9 +1194,7 @@ function loadPlaylists() {
 }
 
 function savePlaylists() {
-    try {
-        localStorage.setItem('anix_playlists', JSON.stringify(state.userPlaylists || []));
-    } catch {}
+    safeStoreJson('anix_playlists', state.userPlaylists || []);
     persistLibrary();
 }
 
@@ -1340,7 +1365,6 @@ function setPlaylistCoverPreview(imageSrcOrGradient, isGradient = false) {
     }
 }
 
-// --- Modal: Add Track to Playlist ---
 let pendingAddToPlaylistTrack = null;
 
 function openAddToPlaylistModal(track) {
@@ -1406,7 +1430,6 @@ if (btnCreatePlaylist) {
     });
 }
 
-// Create playlist modal events
 const btnCreatePlaylistClose = document.getElementById('btn-create-playlist-close');
 const btnCreatePlaylistCancel = document.getElementById('btn-create-playlist-cancel');
 const btnCreatePlaylistConfirm = document.getElementById('btn-create-playlist-confirm');
@@ -1524,7 +1547,6 @@ npArtworkTrigger.addEventListener('click', () => {
     openNowPlayingModal();
 });
 
-// Audio progress events
 audio.addEventListener('timeupdate', () => {
     updateNowPlayingLyric();
     if (!isNaN(audio.duration) && audio.duration > 0) {
@@ -1636,7 +1658,9 @@ function updateMediaSession(track) {
                 { src: coverUrl(track), sizes: '512x512', type: 'image/jpeg' }
             ]
         });
-    } catch {}
+    } catch (err) {
+        console.debug('mediaSession metadata skipped:', err);
+    }
 }
 
 function initMediaSessionHandlers() {
@@ -1668,7 +1692,9 @@ function initMediaSessionHandlers() {
                 audio.currentTime = details.seekTime;
             }
         });
-    } catch {}
+    } catch (err) {
+        console.debug('mediaSession handlers skipped:', err);
+    }
 }
 initMediaSessionHandlers();
 
@@ -1845,7 +1871,9 @@ function drawVisualizer() {
             let sum = 0;
             for (let j = 0; j < freqDataArray.length; j++) sum += freqDataArray[j];
             if (sum > 0) hasRealAudioData = true;
-        } catch {}
+        } catch (err) {
+            console.debug('analyser read skipped:', err);
+        }
     }
 
     let trackData = null;
@@ -2066,7 +2094,6 @@ function setAmbientColors(c1, c2, c3) {
     document.documentElement.style.setProperty('--ambient-glow-3', c3);
 }
 
-// Modal lyrics split mode
 let isModalLyricsActive = false;
 let modalLyricsList = [];
 let modalActiveLyricIdx = -1;
@@ -2469,7 +2496,6 @@ if (lyricsView) {
     });
 }
 
-// Sleep Timer System
 const btnSleepTimer = document.getElementById('btn-sleep-timer');
 const sleepMenu = document.getElementById('sleep-menu');
 const sleepBadge = document.getElementById('sleep-badge');
@@ -2577,7 +2603,6 @@ if (btnSleepTimer && sleepMenu) {
     });
 }
 
-// Track Context Menu
 const trackContextMenu = document.getElementById('track-context-menu');
 let contextTrack = null;
 
@@ -2701,15 +2726,12 @@ function applyTheme(themeKey, customData = null) {
         root.style.setProperty('--blur-glass', theme.blur);
     }
 
-    try {
-        localStorage.setItem('anix_theme_key', themeKey);
-        if (customData) {
-            localStorage.setItem('anix_custom_theme', JSON.stringify(customData));
-        }
-    } catch {}
+    safeStoreSet('anix_theme_key', themeKey);
+    if (customData) {
+        safeStoreJson('anix_custom_theme', customData);
+    }
 }
 
-// --- Settings Modal Logic ---
 const settingsModal = document.getElementById('settings-modal');
 const btnOpenSettings = document.getElementById('btn-open-settings');
 const btnCloseSettings = document.getElementById('btn-settings-close');
@@ -2757,7 +2779,7 @@ async function ensureBundledApp() {
         const id = await invoke('discord_bundled_app');
         bundledAppId = id || '';
         if (bundledAppId) {
-            try { bundledAppName = await invoke('discord_app_info', { app_id: bundledAppId }); } catch {}
+            bundledAppName = (await safeInvoke('discord_app_info', { app_id: bundledAppId })) || '';
         }
     } catch {
         bundledAppId = '';
@@ -2839,10 +2861,7 @@ function loadSettingsState() {
     if (settingsThemeSelect) settingsThemeSelect.value = savedTheme;
 
     let customData = null;
-    try {
-        const stored = localStorage.getItem('anix_custom_theme');
-        if (stored) customData = JSON.parse(stored);
-    } catch {}
+    let customData = safeLoadJson('anix_custom_theme', null);
 
     if (customData) {
         if (themeCustomAccent) themeCustomAccent.value = customData.accent || '#6366f1';
@@ -2927,7 +2946,7 @@ function initSettings() {
             localStorage.setItem('anix_discord_rpc', settingsRpcToggle.checked ? 'true' : 'false');
             showToast(settingsRpcToggle.checked ? 'Discord Rich Presence on' : 'Discord Rich Presence off');
             if (!settingsRpcToggle.checked) {
-                try { invoke('discord_clear').catch(() => {}); } catch {}
+                safeInvoke('discord_clear');
                 setRpcStatus('Disabled');
             } else {
                 connectDiscord();
@@ -3013,7 +3032,7 @@ function initSettings() {
             if (value) localStorage.setItem('anix_rpc_appid', value);
             else localStorage.removeItem('anix_rpc_appid');
             resolveAppName(value);
-            try { await invoke('discord_clear'); } catch {}
+            await safeInvoke('discord_clear');
             rpcConnected = false;
             if (value) {
                 setRpcStatus('Reconnecting...');
@@ -3095,15 +3114,13 @@ async function loadForYouRecommendations() {
             if (seen.has(seed.id)) continue;
             seen.add(seed.id);
             collected.push(seed);
-            try {
-                const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 12 });
-                (rel || []).forEach((t) => {
-                    if (t && !seen.has(t.id)) {
-                        seen.add(t.id);
-                        collected.push(t);
-                    }
-                });
-            } catch {}
+            const rel = await safeInvoke('get_related_tracks', { track_id: seed.id, limit: 12 });
+            (rel || []).forEach((t) => {
+                if (t && !seen.has(t.id)) {
+                    seen.add(t.id);
+                    collected.push(t);
+                }
+            });
         }
         if (collected.length >= 8) {
             state.queue = collected;
@@ -3232,8 +3249,7 @@ let librarySaveTimer = null;
 let libraryLoaded = false;
 
 function librarySnapshot() {
-    let stats = {};
-    try { stats = JSON.parse(localStorage.getItem('anix_play_stats') || '{}'); } catch {}
+    const stats = safeLoadJson('anix_play_stats', {});
     return JSON.stringify({
         version: 2,
         savedAt: new Date().toISOString(),
@@ -3247,9 +3263,7 @@ function persistLibrary() {
     if (!libraryLoaded) return;
     clearTimeout(librarySaveTimer);
     librarySaveTimer = setTimeout(() => {
-        try {
-            invoke('library_save', { json: librarySnapshot() }).catch(() => {});
-        } catch {}
+        safeInvoke('library_save', { json: librarySnapshot() });
     }, 800);
 }
 
@@ -3264,23 +3278,19 @@ async function loadLibraryFromDisk() {
         const raw = await invoke('library_load');
         if (raw) {
             const data = JSON.parse(raw);
-            const localFavs = (() => {
-                try { return JSON.parse(localStorage.getItem('anix_favorites') || '[]'); } catch { return []; }
-            })();
+            const localFavs = safeLoadJson('anix_favorites', []);
             if (Array.isArray(data.favorites) && data.favorites.length >= (localFavs.length || 0)) {
                 state.favorites = data.favorites;
                 state.likedTrackIds = new Set(data.favorites.map((t) => t.id));
-                localStorage.setItem('anix_favorites', JSON.stringify(state.favorites));
+                safeStoreJson('anix_favorites', state.favorites);
             }
-            const localPls = (() => {
-                try { return JSON.parse(localStorage.getItem('anix_playlists') || '[]'); } catch { return []; }
-            })();
+            const localPls = safeLoadJson('anix_playlists', []);
             if (Array.isArray(data.playlists) && data.playlists.length >= (localPls.length || 0)) {
                 state.userPlaylists = data.playlists;
-                localStorage.setItem('anix_playlists', JSON.stringify(state.userPlaylists));
+                safeStoreJson('anix_playlists', state.userPlaylists);
             }
             if (data.stats) {
-                try { localStorage.setItem('anix_play_stats', JSON.stringify(data.stats)); } catch {}
+                safeStoreJson('anix_play_stats', data.stats);
             }
             if (typeof renderUserPlaylistsNav === 'function') renderUserPlaylistsNav();
             refreshLikeUI();
@@ -3292,7 +3302,6 @@ async function loadLibraryFromDisk() {
     }
 }
 
-// ─── SoundCloud likes import ───
 async function importSoundCloudLikes(input, onProgress) {
     if (onProgress) onProgress('Fetching likes from SoundCloud...');
     const res = await invoke('sc_import_likes', { input, limit: 300 });
@@ -3357,16 +3366,12 @@ async function loadMyWave() {
 
     for (const seed of seeds) {
         push(seed);
-        try {
-            const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 10 });
-            (rel || []).forEach(push);
-        } catch {}
+        const rel = await safeInvoke('get_related_tracks', { track_id: seed.id, limit: 10 });
+        (rel || []).forEach(push);
     }
     if (collected.length < 12) {
-        try {
-            const recs = await invoke('get_recommendations', { seed_ids: [], limit: 30 });
-            (recs || []).forEach(push);
-        } catch {}
+        const recs = await safeInvoke('get_recommendations', { seed_ids: [], limit: 30 });
+        (recs || []).forEach(push);
     }
     if (!collected.length) {
         waveMode = false;
@@ -3389,15 +3394,13 @@ async function extendWave() {
         const seen = new Set(state.queue.map((t) => t.id));
         const added = [];
         for (const seed of state.queue.slice(-3)) {
-            try {
-                const rel = await invoke('get_related_tracks', { track_id: seed.id, limit: 8 });
-                (rel || []).forEach((r) => {
-                    if (r && !seen.has(r.id)) {
-                        seen.add(r.id);
-                        added.push(r);
-                    }
-                });
-            } catch {}
+            const rel = await safeInvoke('get_related_tracks', { track_id: seed.id, limit: 8 });
+            (rel || []).forEach((r) => {
+                if (r && !seen.has(r.id)) {
+                    seen.add(r.id);
+                    added.push(r);
+                }
+            });
         }
         if (added.length) {
             state.queue.push(...added);
@@ -3478,10 +3481,8 @@ function applyGlowPrefs() {
 }
 
 function saveGlowPrefs() {
-    try {
-        localStorage.setItem('anix_glow_enabled', glowPrefs.enabled ? '1' : '0');
-        localStorage.setItem('anix_glow_strength', String(glowPrefs.strength));
-    } catch {}
+    safeStoreSet('anix_glow_enabled', glowPrefs.enabled ? '1' : '0');
+    safeStoreSet('anix_glow_strength', String(glowPrefs.strength));
 }
 
 function loadGlowPrefs() {
@@ -3490,7 +3491,9 @@ function loadGlowPrefs() {
         glowPrefs.enabled = on === null ? true : on === '1';
         const st = parseInt(localStorage.getItem('anix_glow_strength') || '100', 10);
         glowPrefs.strength = Number.isFinite(st) ? Math.min(200, Math.max(40, st)) : 100;
-    } catch {}
+    } catch (err) {
+        console.debug('glow prefs fallback:', err);
+    }
     applyGlowPrefs();
 }
 
@@ -3614,9 +3617,7 @@ function lyricOffsetForCurrent() {
 }
 
 function saveLyricOffsets() {
-    try {
-        localStorage.setItem('anix_lyric_offsets', JSON.stringify(lyricOffsets));
-    } catch {}
+    safeStoreJson('anix_lyric_offsets', lyricOffsets);
 }
 
 function renderLyricsStatus(kind) {
